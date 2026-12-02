@@ -126,6 +126,10 @@ public static class PlantaEndpoints
                 : Results.BadRequest($"La clave tiene que tener al menos {LargoMinimoClaveManual} caracteres"))
             .RequireAuthorization(Permisos.ConfigPlanta);
 
+        // Memoria de choferes, aparte de la del camión: el mismo chofer puede venir con otra patente.
+        api.MapGet("/choferes", async (BfsDbContext db) => Results.Ok(await Choferes.ListarAsync(db)))
+            .RequireAuthorization(Permisos.PesajeOperar);
+
         api.MapGet("/vehiculos/{patente}", async (string patente, BfsDbContext db) =>
         {
             var p = Patente.Normalizar(patente);
