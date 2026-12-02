@@ -270,19 +270,24 @@ public class InagroTests
     public async Task El_tanque_obligatorio_se_pide_al_cerrar_y_no_en_la_entrada()
     {
         await using var api = await TestApi.Iniciar(extra: "--Bfs:Edicion=Inagro");
-        await api.Configurar(new() { [ConfigKeys.InagroTanqueObligatorio] = "true" });
+        await api.Configurar(new() { [ConfigKeys.InagroTanqueObligatorio] = "true", [ConfigKeys.InagroAnalisisObligatorio] = "true" });
         using var admin = await api.LoginAdmin();
 
         var entrada = await admin.PostAsJsonAsync("/api/pesadas/entrada", new { empresaId = TestApi.Empresa1, patenteChasis = "TQ111AA", pesoEntrada = 40000, inagro = new { movimiento = 1 } });
         Assert.True(entrada.IsSuccessStatusCode, await entrada.Content.ReadAsStringAsync());
         var id = (await entrada.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        object Datos(string? tanque) => new { empresaId = TestApi.Empresa1, patenteChasis = "TQ111AA", inagro = new { movimiento = 1, tanque } };
+        object Datos(string? tanque, string? analisis) => new { empresaId = TestApi.Empresa1, patenteChasis = "TQ111AA", inagro = new { movimiento = 1, tanque, analisis } };
 
-        var sinTanque = await admin.PostAsJsonAsync($"/api/pesadas/{id}/salida", new { pesoSalida = 15000, datos = Datos(null) });
-        Assert.Equal(HttpStatusCode.BadRequest, sinTanque.StatusCode);
-        Assert.Contains("tanque", await sinTanque.Content.ReadAsStringAsync());
+        var sinNada = await admin.PostAsJsonAsync($"/api/pesadas/{id}/salida", new { pesoSalida = 15000, datos = Datos(null, null) });
+        Assert.Equal(HttpStatusCode.BadRequest, sinNada.StatusCode);
+        var error = await sinNada.Content.ReadAsStringAsync();
+        Assert.Contains("tanque", error);
+        Assert.Contains("análisis", error);
 
-        var conTanque = await admin.PostAsJsonAsync($"/api/pesadas/{id}/salida", new { pesoSalida = 15000, datos = Datos("TK 12") });
+        var sinAnalisis = await admin.PostAsJsonAsync($"/api/pesadas/{id}/salida", new { pesoSalida = 15000, datos = Datos("TK 12", null) });
+        Assert.Equal(HttpStatusCode.BadRequest, sinAnalisis.StatusCode);
+
+        var conTanque = await admin.PostAsJsonAsync($"/api/pesadas/{id}/salida", new { pesoSalida = 15000, datos = Datos("TK 12", "123456") });
         Assert.True(conTanque.IsSuccessStatusCode, await conTanque.Content.ReadAsStringAsync());
     }
 

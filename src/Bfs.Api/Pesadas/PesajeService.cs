@@ -717,10 +717,15 @@ public class PesajeService
     }
 
     /// <summary>INAGRO: datos que se piden recién al cerrar (en la entrada todavía no se conocen).</summary>
-    private ResultadoPesaje? FaltaParaCerrar(Pesada p, Dictionary<string, string> configs) =>
-        _edicion == Edicion.Inagro && Si(configs, ConfigKeys.InagroTanqueObligatorio) && string.IsNullOrWhiteSpace(p.Inagro?.Tanque)
-            ? ResultadoPesaje.Invalida("Falta el tanque: es obligatorio para cerrar la pesada (va a Centum como sección)")
-            : null;
+    private ResultadoPesaje? FaltaParaCerrar(Pesada p, Dictionary<string, string> configs)
+    {
+        if (_edicion != Edicion.Inagro) return null;
+        var faltan = new List<string>();
+        if (Si(configs, ConfigKeys.InagroTanqueObligatorio) && string.IsNullOrWhiteSpace(p.Inagro?.Tanque)) faltan.Add("el tanque (va a Centum como sección)");
+        if (Si(configs, ConfigKeys.InagroAnalisisObligatorio) && string.IsNullOrWhiteSpace(p.Inagro?.Analisis)) faltan.Add("el análisis");
+        return faltan.Count == 0 ? null
+            : ResultadoPesaje.Invalida($"Para cerrar la pesada falta {string.Join(" y ", faltan)}");
+    }
 
     private static void Cerrar(Pesada p)
     {

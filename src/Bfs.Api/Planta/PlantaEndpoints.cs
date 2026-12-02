@@ -81,6 +81,7 @@ public static class PlantaEndpoints
                 inagroPlanta = c.GetValueOrDefault(ConfigKeys.InagroPlanta, Inagro.PlantaPorDefecto),
                 inagroImpresion = c.GetValueOrDefault(ConfigKeys.InagroImpresion, "preguntar"),
                 inagroTanqueObligatorio = esInagro && Si(ConfigKeys.InagroTanqueObligatorio),
+                inagroAnalisisObligatorio = esInagro && Si(ConfigKeys.InagroAnalisisObligatorio),
                 centumActivo = esInagro && Si(ConfigKeys.CentumEnabled) && !string.IsNullOrWhiteSpace(c.GetValueOrDefault(ConfigKeys.CentumEndpoint)),
                 centumErrores,
                 // Automatización (semáforos, barreras, sensores y cámaras): la pantalla de pesaje solo la muestra si está habilitada.
