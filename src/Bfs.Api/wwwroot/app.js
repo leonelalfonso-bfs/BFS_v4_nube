@@ -758,6 +758,7 @@ async function renderPesaje() {
         <h3 style="margin:0">${modo === "tara" ? "Pesar con tara conocida" : "Datos del ticket"}</h3>
         <span class="pill pill-ticket">Próximo ticket: <strong id="formProximoTicket">${esc(proximoTicket)}</strong></span>
       </div>`}
+      ${!salida && modo === "normal" ? `<div id="avisoPendiente"></div>` : ""}
       ${datosVehiculo}
       ${modo === "tara" && puedeManual() ? `
       <details style="margin-top:12px"><summary>Usar otra tara (ingreso manual)</summary>
@@ -1339,6 +1340,15 @@ function mostrarError(e) {
 
 async function guardarEntrada() {
   try {
+    // Seguridad: el mismo camión no puede quedar con dos entradas sin salida sin que el operador lo confirme.
+    try { state.pendientes = await api("/api/pesadas/pendientes"); } catch {}
+    const previa = pendienteDePatente(val("patenteChasis"));
+    if (previa && !confirm(`La patente ${previa.patenteChasis} ya tiene una entrada sin salida: ticket ${previa.ticketNumero} (${hora(previa.entradaEn)}, ${kg(previa.pesoEntrada)}).
+
+¿Registrar otra entrada igual? Para cerrar la anterior, cancelá y usá "Ir a la salida".`)) {
+      avisarPendiente();
+      return;
+    }
     const pesada = await api("/api/pesadas/entrada", { method: "POST", body: JSON.stringify(collectPesaje()) });
     state.selectedPesadaId = null;
     limpiarCapturas();
@@ -1708,7 +1718,33 @@ async function guardarClaveManual() {
   }
 }
 
+/** La entrada sin salida de esa patente (chasis), si hay una. */
+function pendienteDePatente(patente) {
+  const norm = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const p = norm(patente);
+  if (p.length < 3) return null;
+  return (state.pendientes || []).find(x => norm(x.patenteChasis) === p) || null;
+}
+
+/** En la entrada, si la patente ya tiene una pesada pendiente, lo avisa con un botón para ir a cerrarla. */
+function avisarPendiente() {
+  const el = document.getElementById("avisoPendiente");
+  if (!el) return;
+  const p = pendienteDePatente(val("patenteChasis"));
+  el.innerHTML = p ? `
+    <div class="aviso-pendiente">
+      <span><strong>Esta patente tiene una entrada sin salida:</strong> ticket ${esc(p.ticketNumero)} · ${esc(hora(p.entradaEn))} · ${esc(kg(p.pesoEntrada))}${p.conductor ? " · " + esc(p.conductor) : ""}. Si es el mismo camión, cerrala en vez de hacer otra entrada.</span>
+      <button class="btn-primary" onclick="irASalidaPendiente('${p.id}')">Ir a la salida</button>
+    </div>` : "";
+}
+
+function irASalidaPendiente(id) {
+  state.selectedPesadaId = null;
+  selectPesada(id);
+}
+
 async function autocompletarPatente() {
+  avisarPendiente();
   const patente = val("patenteChasis").trim();
   const taraEl = document.getElementById("taraGuardada");
   if (patente.length < 3) return;
