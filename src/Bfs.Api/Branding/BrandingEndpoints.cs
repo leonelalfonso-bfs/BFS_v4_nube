@@ -22,15 +22,30 @@ public static class BrandingEndpoints
                 clienteNombre = c.GetValueOrDefault(ConfigKeys.ClienteNombre, ""),
                 ticketTitulo = c.GetValueOrDefault(ConfigKeys.TicketTitulo, "Comprobante de pesaje"),
                 ticketPie = c.GetValueOrDefault(ConfigKeys.TicketPie, ""),
-                logoUrl = string.IsNullOrWhiteSpace(logo) ? null : "/api/branding/logo"
+                // La imagen se pide sin la sesión: en la nube el cliente va en la dirección (el logo no es reservado, sale en los tickets).
+                logoUrl = string.IsNullOrWhiteSpace(logo) ? null : tenant.Codigo == null ? "/api/branding/logo" : $"/api/branding/logo?c={tenant.Codigo}"
             });
         });
 
-        app.MapGet("/api/branding/logo", async (ConfigService config, BfsPaths paths, Nube.TenantActual tenant) =>
+        app.MapGet("/api/branding/logo", async (HttpContext http, BfsOptions options, BfsPaths paths, Nube.TenantActual tenant, string? c) =>
         {
-            var logo = await config.ValorAsync(ConfigKeys.LogoFile);
-            if (string.IsNullOrWhiteSpace(logo)) return Results.NotFound();
-            var path = Path.Combine(tenant.CarpetaBranding(paths), Path.GetFileName(logo));
+            string? path;
+            string logo;
+            if (options.Modo == ModoDespliegue.Nube && tenant.Codigo == null)
+            {
+                if (string.IsNullOrEmpty(c) || !System.Text.RegularExpressions.Regex.IsMatch(c, "^[a-z0-9_]{1,40}$")) return Results.NotFound();
+                var dir = Path.Combine(paths.Branding, c);
+                path = Directory.Exists(dir) ? Directory.GetFiles(dir, "logo.*").FirstOrDefault() : null;
+                if (path == null) return Results.NotFound();
+                logo = Path.GetFileName(path);
+            }
+            else
+            {
+                var config = http.RequestServices.GetRequiredService<ConfigService>();
+                logo = await config.ValorAsync(ConfigKeys.LogoFile) ?? "";
+                if (string.IsNullOrWhiteSpace(logo)) return Results.NotFound();
+                path = Path.Combine(tenant.CarpetaBranding(paths), Path.GetFileName(logo));
+            }
             if (!File.Exists(path)) return Results.NotFound();
             var content = Path.GetExtension(logo).ToLowerInvariant() switch
             {
@@ -45,6 +60,8 @@ public static class BrandingEndpoints
 
         app.MapPost("/api/branding/logo", async (HttpRequest request, ConfigService config, BfsPaths paths, Nube.TenantActual tenant) =>
         {
+            if (!string.IsNullOrEmpty(await config.ValorAsync(ConfigKeys.ConfigOrigen)))
+                return Results.Conflict("El logo se cambia en la portería y llega solo a la nube.");
             if (!request.HasFormContentType) return Results.BadRequest("Archivo requerido");
             var form = await request.ReadFormAsync();
             var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
@@ -75,6 +92,8 @@ public static class BrandingEndpoints
 
         app.MapDelete("/api/branding/logo", async (ConfigService config, BfsPaths paths, Nube.TenantActual tenant) =>
         {
+            if (!string.IsNullOrEmpty(await config.ValorAsync(ConfigKeys.ConfigOrigen)))
+                return Results.Conflict("El logo se cambia en la portería y llega solo a la nube.");
             foreach (var old in Directory.GetFiles(tenant.CarpetaBranding(paths), "logo.*"))
             {
                 try { File.Delete(old); } catch (IOException) { /* si está en uso queda, pero ya no se referencia */ }

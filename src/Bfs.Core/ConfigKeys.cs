@@ -83,6 +83,9 @@ public static class ConfigKeys
     public const string ScaleProtocol = "scale_protocol";
     public const string ScaleExtract = "scale_extract";
     public const string FieldsJson = "fields_json";
+
+    /// <summary>Solo en la nube: de qué portería vino la configuración y cuándo (JSON). Con esto la pantalla es de solo lectura.</summary>
+    public const string ConfigOrigen = "config_origen";
     public const string TicketTitulo = "ticket_titulo";
     public const string TicketPie = "ticket_pie";
     public const string LogoFile = "logo_file";

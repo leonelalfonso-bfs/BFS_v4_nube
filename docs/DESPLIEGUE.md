@@ -110,6 +110,7 @@ Al arrancar, la API pone al día la base central y la de cada cliente (migracion
 2. **Porterías** → nombre → **Crear y generar código**. El código se ve una sola vez y vale 7 días.
 3. En la PC de portería (instalada con el MSI de la versión actual): entrar como `admin` (usuario de BFS) → Configuración → **Nube** → dirección `https://pesaje.fullservicebalanzas.com.ar` y el código → **Conectar**.
 4. Si la portería venía de la 3.x, importar primero (Sistema → Importar) y después conectar: todo lo importado sube a la nube.
+5. La configuración (ticket, logo, campos, balanzas) se hace en la PC de la portería y sube sola desde la 4.0.25 (sin claves). En la nube es de solo lectura, y en **Porterías → Ficha técnica** se ven las balanzas, los puertos, la versión y las opciones de cada PC.
 
 ## Consumo
 

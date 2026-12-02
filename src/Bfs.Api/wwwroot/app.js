@@ -1839,7 +1839,10 @@ async function renderConfig() {
     document.getElementById("main").innerHTML = `<div class="card">Solo BFS puede cambiar esta configuración.</div>`;
     return;
   }
-  const tabs = [
+  const enNube = state.modo === "Nube";
+  const origen = enNube ? origenConfig() : null;
+  // En la nube solo queda lo que la nube usa (ticket, logo y campos): balanzas, impresora, API y licencia son de la PC.
+  const tabs = enNube ? [["campos", "Campos"], ["ticket", "Ticket y logo"]] : [
     ["general", "General"],
     ["balanza", "Balanzas"],
     ["campos", "Campos"],
@@ -1850,9 +1853,13 @@ async function renderConfig() {
     ["licencia", "Licencia"],
     ...(state.modo === "Nube" || esEstandar() ? [] : [["nube", "Nube"]])
   ];
-  if (!tabs.some(([id]) => id === state.configTab)) state.configTab = "general";
+  if (!tabs.some(([id]) => id === state.configTab)) state.configTab = tabs[0][0];
   document.getElementById("main").innerHTML = `
     <div class="page-head"><div><h2>Configuración BFS</h2><p>Estas opciones las arma el instalador. El cliente no las ve.</p></div></div>
+    ${enNube ? `<div class="card" style="margin-bottom:12px">${origen
+      ? `La configuración se hace en la portería y llega sola a la nube. Esta es la que mandó <strong>${esc(origen.porteria)}</strong>
+         el ${esc(new Date(origen.recibida).toLocaleString())}. Acá es de solo lectura; la ficha técnica de cada portería está en el panel de clientes → Porterías.`
+      : `Cuando la portería tenga la versión 4.0.25 o más nueva, su configuración (ticket, logo y campos) llega sola acá y esta pantalla pasa a ser de solo lectura.`}</div>` : ""}
     <div class="tabs">
       ${tabs.map(([id, label]) => `<button class="tab ${state.configTab === id ? "active" : ""}" onclick="goConfig('${id}')">${label}</button>`).join("")}
     </div>
@@ -1868,7 +1875,15 @@ async function renderConfig() {
     licencia: renderConfigLicencia,
     nube: renderConfigNube
   };
-  body[state.configTab]();
+  await body[state.configTab]();
+  if (origen) {
+    const cuerpo = document.getElementById("configBody");
+    cuerpo.innerHTML = `<fieldset disabled class="solo-lectura" style="border:0;padding:0;margin:0;min-width:0">${cuerpo.innerHTML}</fieldset>`;
+  }
+}
+
+function origenConfig() {
+  try { return state.config?.config_origen ? JSON.parse(state.config.config_origen) : null; } catch { return null; }
 }
 
 function goConfig(tab) {
@@ -2140,7 +2155,7 @@ async function renderConfigTicket() {
         </div>
       </div>
       <div class="card ticket-preview">
-        ${state.branding.logoUrl ? `<img src="${state.branding.logoUrl}?t=${Date.now()}" alt="logo" />` : bfsLogo("login-logo")}
+        ${state.branding.logoUrl ? `<img src="${state.branding.logoUrl}${state.branding.logoUrl.includes("?") ? "&" : "?"}t=${Date.now()}" alt="logo" />` : bfsLogo("login-logo")}
         <h3>${esc(c.ticket_titulo || "Comprobante de pesaje")}</h3>
         <p><strong>${esc(e?.nombre || c.cliente_nombre || "Cliente")}</strong>${e?.cuit ? ` · CUIT ${esc(e.cuit)}` : ""}</p>
         <p>${esc([e?.direccion, e?.localidad, e?.provincia].filter(Boolean).join(", "))}</p>
@@ -2980,12 +2995,16 @@ async function verNodos(tenantId, nombre) {
     <div class="card">
       <h3 style="margin-top:0">Porterías de ${esc(nombre)}</h3>
       <table>
-        <tr><th>Nombre</th><th>PC</th><th>Activada</th><th>Última sincronización</th><th></th></tr>
+        <tr><th>Nombre</th><th>PC</th><th>Versión</th><th>Activada</th><th>Última sincronización</th><th></th></tr>
         ${nodos.length ? nodos.map(n => `<tr>
-          <td>${esc(n.nombre)}</td><td>${esc(n.maquina || "-")}</td><td>${fecha(n.activadoEn)}${n.codigoPendiente ? " (código pendiente)" : ""}</td>
+          <td>${esc(n.nombre)}</td><td>${esc(n.maquina || "-")}</td><td>${esc(n.version || "-")}</td>
+          <td>${fecha(n.activadoEn)}${n.codigoPendiente ? " (código pendiente)" : ""}</td>
           <td>${fecha(n.ultimaSincronizacion)}</td>
-          <td><button class="btn" onclick="codigoNodo('${tenantId}','${esc(nombre)}','${n.id}')">Código nuevo</button></td>
-        </tr>`).join("") : `<tr><td colspan="5">Todavía no tiene porterías.</td></tr>`}
+          <td class="btn-row" style="margin:0">
+            ${n.tieneFicha ? `<button class="btn" onclick="verFicha('${tenantId}','${esc(nombre)}','${n.id}')">Ficha técnica</button>` : ""}
+            <button class="btn" onclick="codigoNodo('${tenantId}','${esc(nombre)}','${n.id}')">Código nuevo</button>
+          </td>
+        </tr>`).join("") : `<tr><td colspan="6">Todavía no tiene porterías.</td></tr>`}
       </table>
       <div class="grid2" style="margin-top:12px"><div><label>Nueva portería</label><input id="nd_nombre" placeholder="Balanza principal" /></div></div>
       <div class="btn-row">
@@ -2993,6 +3012,58 @@ async function verNodos(tenantId, nombre) {
         <button class="btn" onclick="renderSuperadmin()">Volver</button>
       </div>
       <div id="nd_codigo"></div>
+    </div>`;
+}
+
+// Nombres legibles de las opciones que más se consultan en soporte; el resto se muestra con su clave.
+const NOMBRES_CONFIG = {
+  cliente_nombre: "Nombre del cliente", puesto: "Número de puesto", ticket_solo_numero: "Tickets solo con número",
+  aduana: "Aduana", aduana_escenario: "Escenario de aduana", aduana_codigo: "Código de aduana", aduana_lot: "LOT",
+  aduana_habilitacion: "Habilitación", aduana_certificado_1: "Certificado balanza 1", aduana_certificado_1_vence: "Vence certificado 1",
+  aduana_certificado_2: "Certificado balanza 2", aduana_certificado_2_vence: "Vence certificado 2",
+  contenedores: "Contenedores", tara_conocida: "Tara conocida", tara_pallets: "Tara pallets",
+  termica: "Impresora térmica", termica_impresora: "Impresora", termica_ancho: "Ancho de papel",
+  ingreso_manual: "Ingreso manual de peso", exigir_estable: "Capturar solo con peso estable",
+  pesaje_partes: "Pesaje en partes", pesaje_ejes: "Pesaje por ejes", ejes_pasadas: "Ejes: pasadas", ejes_exceso: "Ejes: exceso",
+  ejes_limites: "Ejes: límites", ejes_limite_total: "Ejes: límite total",
+  worms_enabled: "API habilitada", worms_endpoint: "API: endpoint", worms_balanza: "API: identificador de balanza",
+  worms_tipo_default: "API: tipo por defecto", worms_empresas: "API: empresas", worms_reenviar_correcciones: "API: reenviar correcciones",
+  ticket_titulo: "Título del ticket", ticket_pie: "Pie del ticket", logo_file: "Logo",
+  espejo_carpeta: "Carpeta espejo", espejo_ultimo: "Espejo: última copia", espejo_error: "Espejo: último error"
+};
+
+async function verFicha(tenantId, nombre, nodoId) {
+  let f;
+  try { f = await api(`/api/superadmin/tenants/${tenantId}/nodos/${nodoId}/ficha`); }
+  catch (e) { toast(limpiarError(e), "err"); return; }
+  const cfg = f.config;
+  const opciones = Object.entries(cfg.valores || {})
+    .filter(([k]) => k !== "fields_json" && !k.startsWith("scale_"))
+    .sort(([a], [b]) => (NOMBRES_CONFIG[a] || "~" + a).localeCompare(NOMBRES_CONFIG[b] || "~" + b));
+  const valor = v => v === "true" ? "Sí" : v === "false" ? "No" : (v === "" ? "-" : v);
+  document.getElementById("main").innerHTML = `
+    <div class="card">
+      <h3 style="margin-top:0">Ficha técnica · ${esc(f.nombre)} (${esc(nombre)})</h3>
+      <p>Lo que está configurado en la PC de la portería, sin claves. Solo lectura: se cambia en la PC y llega sola en la próxima sincronización.</p>
+      <div class="grid2">
+        <div class="status-box"><span>Versión</span><strong>${esc(cfg.version)} · ${esc(cfg.edicion)}</strong></div>
+        <div class="status-box"><span>Recibida</span><strong>${esc(new Date(f.recibidaEn).toLocaleString())}</strong></div>
+        <div class="status-box"><span>Logo</span><strong>${f.logo ? "Sí" : "No"}</strong></div>
+        <div class="status-box"><span>Balanzas</span><strong>${cfg.balanzas.length}</strong></div>
+      </div>
+      <h4>Balanzas</h4>
+      <table>
+        <tr><th>Nombre</th><th>Conexión</th><th>Puerto</th><th>Modelo</th><th>Serie</th><th>Protocolo</th><th>Activa</th></tr>
+        ${cfg.balanzas.length ? cfg.balanzas.map(b => `<tr>
+          <td>${esc(b.nombre)}</td><td>${esc(b.modo)}</td><td>${esc(b.puerto || "-")}</td><td>${esc(b.modelo || "-")}</td>
+          <td>${b.baudios} ${b.dataBits}${esc((b.paridad || "N")[0])}${b.stopBits}</td><td>${esc(b.protocolo)}</td><td>${b.activa ? "Sí" : "No"}</td>
+        </tr>`).join("") : `<tr><td colspan="7">Sin balanzas cargadas.</td></tr>`}
+      </table>
+      <h4>Opciones</h4>
+      <table>
+        ${opciones.map(([k, v]) => `<tr><td>${esc(NOMBRES_CONFIG[k] || k)}</td><td style="white-space:pre-wrap;word-break:break-word">${esc(valor(v))}</td></tr>`).join("")}
+      </table>
+      <div class="btn-row"><button class="btn" onclick="verNodos('${tenantId}','${esc(nombre)}')">Volver</button></div>
     </div>`;
 }
 
