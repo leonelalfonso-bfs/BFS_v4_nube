@@ -477,7 +477,8 @@ function inputField(id, label, opts = {}) {
     return `<div><label>${esc(label)}${req}</label><input id="${id}" onblur="${opts.blur}" autocomplete="off" /></div>`;
   }
   if (opts.type === "textarea") {
-    return `<div style="grid-column:1/-1"><label>${esc(label)}${req}</label><textarea id="${id}"></textarea></div>`;
+    const max = opts.max ? ` maxlength="${opts.max}" placeholder="Hasta ${opts.max} caracteres (los que van a Centum)"` : "";
+    return `<div style="grid-column:1/-1"><label>${esc(label)}${req}</label><textarea id="${id}"${max}></textarea></div>`;
   }
   return `<div><label>${esc(label)}${req}</label><input id="${id}" ${opts.type ? `type="${opts.type}"` : ""} value="${opts.value ?? ""}"${opts.change ? ` onchange="${opts.change}"` : ""} /></div>`;
 }
@@ -530,7 +531,7 @@ function altaRapida(tipo, campoId) {
       <div class="grid2">
         ${camposAlta(tipo).map(([key, label, t]) => t === "check"
           ? `<div><label class="check"><input type="checkbox" id="ar_${key}" /> ${label}</label></div>`
-          : `<div><label>${label}</label><input id="ar_${key}" ${t ? `type="${t}"` : ""} autocomplete="off"
+          : `<div><label>${label}</label><input id="ar_${key}" ${t ? `type="${t}"` : ""}${maxCatalogo(a.catalogo || tipo, key)} autocomplete="off"
               value="${key === a.nombre ? esc(val(campoId)) : ""}" /></div>`).join("")}
       </div>
       <p class="error" id="ar_err"></p>
@@ -732,7 +733,7 @@ async function renderPesaje() {
         ${f("tipoDocumento", inputField("tipoDocumento", lbl("tipoDocumento", "Tipo de documento"), { type: "select", options: `<option></option>${opciones(TIPOS_DOCUMENTO)}` }))}
         ${f("documento", inputField("documento", lbl("documento", "Documento"), { change: "completarChofer('documento')" }))}
         ${f("nacionalidad", inputField("nacionalidad", lbl("nacionalidad", "Nacionalidad")))}
-        ${inagro ? `<div><label>CUIL chofer</label><input id="in_cuilChofer" inputmode="numeric" maxlength="13" placeholder="11 números" /></div>` : ""}`;
+        ${inagro ? `<div><label>CUIL chofer</label><input id="in_cuilChofer" inputmode="numeric" maxlength="${LIMITES_CENTUM["inagro.cuilChofer"]}" placeholder="11 números" /></div>` : ""}`;
 
   // Primero Vehículo y chofer: el primer dato que carga el operador es la patente (que además autocompleta el resto).
   const datosVehiculo = `
@@ -740,7 +741,7 @@ async function renderPesaje() {
       ${seccion("Operación", operacion)}
       ${seccion("Carga", carga)}
       ${bloqueAduana()}
-      ${visible("observaciones") ? `<div style="margin-top:12px">${inputField("observaciones", lbl("observaciones", "Observaciones"), { type: "textarea" })}</div>` : ""}
+      ${visible("observaciones") ? `<div style="margin-top:12px">${inputField("observaciones", lbl("observaciones", "Observaciones"), { type: "textarea", max: inagro ? LIMITES_CENTUM.observaciones : null })}</div>` : ""}
       ${inagro ? `<div style="margin-top:12px"><label>Observaciones del remito</label><textarea id="in_observacionesRemito"></textarea></div>
       ${datalist("dl_tanques", tanques.map(t => t.nombre))}
       ${datalist("dl_sucursales", sucursales.map(s => s.nombre))}` : ""}
@@ -951,13 +952,28 @@ function inagroOperacion() {
 
 function inagroCarga() {
   return `
-        <div><label>Tanque${state.funciones.inagroTanqueObligatorio && state.selectedPesadaId ? " *" : ""}</label>${conAlta(`<input id="in_tanque" list="dl_tanques" autocomplete="off" maxlength="40" />`, "tanques", "in_tanque")}</div>
-        <div><label>Código producto</label><input id="in_productoCodigo" maxlength="10" /></div>
-        <div><label>Análisis${state.funciones.inagroAnalisisObligatorio && state.selectedPesadaId ? " *" : ""}</label><input id="in_analisis" inputmode="numeric" maxlength="6" /></div>
+        <div><label>Tanque${state.funciones.inagroTanqueObligatorio && state.selectedPesadaId ? " *" : ""}</label>${conAlta(`<input id="in_tanque" list="dl_tanques" autocomplete="off" maxlength="${LIMITES_CENTUM["inagro.tanque"]}" />`, "tanques", "in_tanque")}</div>
+        <div><label>Código producto</label><input id="in_productoCodigo" maxlength="${LIMITES_CENTUM["inagro.productoCodigo"]}" /></div>
+        <div><label>Análisis${state.funciones.inagroAnalisisObligatorio && state.selectedPesadaId ? " *" : ""}</label><input id="in_analisis" inputmode="numeric" maxlength="${LIMITES_CENTUM["inagro.analisis"]}" /></div>
         <div><label>Precintos</label><input id="in_precintos" /></div>`;
 }
 
 /** Al elegir el producto se completa su código; el remito se escribe con la máscara 00000-00000000. */
+/**
+ * Largos que acepta Centum (los mismos que cortaba la 3.x al enviar): en INAGRO no se deja escribir más,
+ * así lo que se ve en pantalla es lo que llega. CUIL: 11 números (13 con los guiones).
+ */
+const LIMITES_CENTUM = {
+  "inagro.tanque": 10, "inagro.productoCodigo": 5, "inagro.analisis": 6, "inagro.cuilChofer": 13, observaciones: 20
+};
+
+/** En INAGRO, el nombre del tanque (sección) y el código de producto tienen el largo de Centum. */
+function maxCatalogo(catalogo, campo) {
+  if (!esInagro()) return "";
+  const max = { tanques: { nombre: LIMITES_CENTUM["inagro.tanque"] }, productos: { codigo: LIMITES_CENTUM["inagro.productoCodigo"] } }[catalogo]?.[campo];
+  return max ? ` maxlength="${max}"` : "";
+}
+
 function prepararInagro() {
   document.getElementById("producto")?.addEventListener("change", () => {
     const p = (state.catalogos.productos || []).find(x => x.nombre === val("producto"));
@@ -1695,7 +1711,7 @@ async function renderCatalogos() {
       <div class="grid2">
         ${campos.map(([key, label, tipo]) => tipo === "check"
           ? `<div><label class="check"><input type="checkbox" id="cf_${key}" ${editando?.[key] ? "checked" : ""} /> ${label}</label></div>`
-          : `<div><label>${label}</label><input id="cf_${key}" ${tipo ? `type="${tipo}"` : ""} value="${esc(editando?.[key] ?? "")}" /></div>`
+          : `<div><label>${label}</label><input id="cf_${key}" ${tipo ? `type="${tipo}"` : ""}${maxCatalogo(state.catTab, key)} value="${esc(editando?.[key] ?? "")}" /></div>`
         ).join("")}
       </div>
       <div class="btn-row">
@@ -3046,7 +3062,8 @@ async function corregirPesada(id) {
     if (extra === "movimiento") return `<div><label>${label}</label><select id="${id}">${[["1", "1: Compras"], ["2", "2: Ventas"], ["3", "3: OT"]]
       .map(([x, t]) => `<option value="${x}" ${x === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
     if (extra === "tipoDoc") return `<div><label>${label}</label><select id="${id}"><option></option>${opciones(TIPOS_DOCUMENTO, v)}</select></div>`;
-    return `<div><label>${label}</label><input id="${id}" value="${esc(v)}" ${extra ? `list="${extra}"` : ""} autocomplete="off" /></div>`;
+    const max = p.inagro && LIMITES_CENTUM[key] ? ` maxlength="${LIMITES_CENTUM[key]}"` : "";
+    return `<div><label>${label}</label><input id="${id}" value="${esc(v)}" ${extra ? `list="${extra}"` : ""}${max} autocomplete="off" /></div>`;
   };
   document.getElementById("main").innerHTML = `
     <div class="page-head"><div><h2>Corregir ticket ${esc(p.ticketNumero)}</h2>
