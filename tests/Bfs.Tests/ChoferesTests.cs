@@ -56,3 +56,29 @@ public class CentumRespuestaTests
         Assert.Equal(Bfs.Integrations.ResultadoEnvio.Enviado, Bfs.Integrations.Centum.CentumDestino.Interpretar(200, "").Resultado);
     }
 }
+
+public class CentumEnvioManualTests
+{
+    [Fact]
+    public async Task La_prueba_que_llego_bien_saca_la_pesada_de_la_cola()
+    {
+        using var tmp = new TempDir();
+        var o = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<Bfs.Infrastructure.Data.BfsDbContext>();
+        Bfs.Infrastructure.Data.BfsDatabase.Configurar(o, Bfs.Core.ModoDespliegue.Nodo, Bfs.Infrastructure.Data.BfsDatabase.SqliteConnectionString(tmp.File("bfs.db")));
+        await using var db = new Bfs.Infrastructure.Data.BfsDbContext(o.Options);
+        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(db.Database);
+
+        var conCola = Guid.NewGuid();
+        var sinCola = Guid.NewGuid();
+        var ahora = DateTimeOffset.UtcNow;
+        db.Outbox.Add(new Bfs.Core.Entities.OutboxMessage { Id = Guid.NewGuid(), Destino = "centum", PesadaId = conCola, TicketNumero = "1", Evento = "SALIDA", Estado = "pendiente", CreadoEn = ahora, ProximoIntento = ahora });
+        await db.SaveChangesAsync();
+
+        await Bfs.Api.Integraciones.CentumPruebaEndpoints.RegistrarEnviadaAsync(db, conCola, "1", "{}");
+        await Bfs.Api.Integraciones.CentumPruebaEndpoints.RegistrarEnviadaAsync(db, sinCola, "2", "{}");
+
+        var todos = db.Outbox.ToList();
+        Assert.Equal(2, todos.Count);
+        Assert.All(todos, m => Assert.Equal("enviado", m.Estado));
+    }
+}

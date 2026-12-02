@@ -2611,6 +2611,13 @@ async function enviarPruebaCentum(id) {
       </div>
       <label>Respuesta</label>
       <pre class="json-centum">${esc(r.respuesta || "(vacía)")}</pre>`;
+    // Si llegó bien al webhook real, la lista de envíos de la pesada ya la muestra como enviada.
+    if (r.ok && !url) {
+      const respuesta = el.innerHTML;
+      await verJsonCentum(id);
+      document.getElementById("cp_respuesta").innerHTML = respuesta;
+      cargarEnvios();
+    }
   } catch (e) {
     el.innerHTML = `<p class="error">${esc(limpiarError(e))}</p>`;
   }

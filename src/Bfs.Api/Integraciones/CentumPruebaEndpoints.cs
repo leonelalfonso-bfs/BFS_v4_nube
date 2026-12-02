@@ -54,9 +54,9 @@ public static class CentumPruebaEndpoints
         {
             var vista = await ArmarAsync(db, opciones, id);
             if (vista == null) return Results.NotFound();
-            var url = string.IsNullOrWhiteSpace(pedido.Url)
-                ? (await config.GlobalAsync()).GetValueOrDefault(ConfigKeys.CentumEndpoint)
-                : pedido.Url.Trim();
+            var webhook = (await config.GlobalAsync()).GetValueOrDefault(ConfigKeys.CentumEndpoint);
+            var url = string.IsNullOrWhiteSpace(pedido.Url) ? webhook : pedido.Url.Trim();
+            var alWebhookReal = !string.IsNullOrWhiteSpace(webhook) && string.Equals(url, webhook.Trim(), StringComparison.OrdinalIgnoreCase);
             if (string.IsNullOrWhiteSpace(url)) return Results.BadRequest("Falta la dirección: configurá el webhook de Centum o escribí una de prueba");
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                 return Results.BadRequest("La dirección tiene que empezar con http:// o https://");
@@ -71,6 +71,7 @@ public static class CentumPruebaEndpoints
                 request.Headers.Accept.ParseAdd("application/json");
                 using var response = await cliente.SendAsync(request);
                 var cuerpo = await response.Content.ReadAsStringAsync();
+                if (response.IsSuccessStatusCode && alWebhookReal) await RegistrarEnviadaAsync(db, id, vista.Ticket, enviado);
                 return Results.Ok(new RespuestaPrueba(url, (int)response.StatusCode, response.IsSuccessStatusCode, reloj.ElapsedMilliseconds, Lindo(cuerpo), enviado));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
@@ -79,6 +80,35 @@ public static class CentumPruebaEndpoints
                 return Results.Ok(new RespuestaPrueba(url, null, false, reloj.ElapsedMilliseconds, motivo, enviado));
             }
         });
+    }
+
+    /// <summary>
+    /// Si la prueba llegó bien al webhook real, la pesada ya está en Centum: lo que tenía en la cola (pendiente o rechazado)
+    /// pasa a enviado para que no se mande otra vez solo, y si no tenía nada queda anotado el envío.
+    /// </summary>
+    public static async Task RegistrarEnviadaAsync(BfsDbContext db, Guid pesadaId, string ticket, string json)
+    {
+        var ahora = DateTimeOffset.UtcNow;
+        var abiertos = await db.Outbox
+            .Where(o => o.Destino == CentumDestino.Destino && o.PesadaId == pesadaId
+                        && (o.Estado == EstadosOutbox.Pendiente || o.Estado == EstadosOutbox.Error))
+            .ToListAsync();
+        foreach (var m in abiertos)
+        {
+            m.Estado = EstadosOutbox.Enviado;
+            m.PayloadJson = json;
+            m.UltimoError = "Enviada a mano desde Probar envío";
+        }
+        if (abiertos.Count == 0)
+        {
+            db.Outbox.Add(new OutboxMessage
+            {
+                Id = Guid.NewGuid(), Destino = CentumDestino.Destino, PesadaId = pesadaId, TicketNumero = ticket,
+                Evento = CentumDestino.Evento, PayloadJson = json, Estado = EstadosOutbox.Enviado, Intentos = 1,
+                CreadoEn = ahora, ProximoIntento = ahora, UltimoError = "Enviada a mano desde Probar envío"
+            });
+        }
+        await db.SaveChangesAsync();
     }
 
     private static async Task<(Pesada Pesada, string? Sociedad)?> CargarAsync(BfsDbContext db, Guid id)
