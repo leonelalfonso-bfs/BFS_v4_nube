@@ -278,6 +278,25 @@ public class AplicadorSyncTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Una_pesada_con_json_vacio_llega_con_json_valido()
+    {
+        var empresa = new Empresa { Nombre = "BFS" };
+        _db.Empresas.Add(empresa);
+        await _db.SaveChangesAsync();
+        // Como las pesadas viejas de una portería: FotosJson en "" (PostgreSQL lo rechazaba como jsonb).
+        var p = new Pesada
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresa.Id, TicketNumero = "01-000001", EntradaEn = DateTimeOffset.UtcNow,
+            ModificadoEn = DateTimeOffset.UtcNow, Version = 1, FotosJson = "", DatosExtraJson = " ", PartesJson = "{roto"
+        };
+        var r = await AplicadorSync.AplicarAsync(_db, TiposSync.Pesadas, [JsonSerializer.SerializeToElement(p, AplicadorSync.Json)], esNube: true);
+
+        Assert.Empty(r.Conflictos);
+        var g = await _db.Pesadas.IgnoreQueryFilters().SingleAsync(x => x.Id == p.Id);
+        Assert.Equal(("[]", "{}", "{}", "[]"), (g.FotosJson, g.DatosExtraJson, g.PartesJson, g.CorreccionesJson));
+    }
+
+    [Fact]
     public async Task El_mismo_nombre_con_otro_id_es_conflicto()
     {
         _db.Productos.Add(new Producto { Nombre = "Soja" });

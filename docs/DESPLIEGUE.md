@@ -8,11 +8,13 @@ internet ──HTTPS──► Nginx del VPS ──► 127.0.0.1:8080  contenedor
                                                   contenedor postgres (bfs_central, bfs_t_<cliente>...)
 ```
 
-Los comandos son para Ubuntu/Debian. Donde dice `pesaje.EJEMPLO.com.ar` va el subdominio real.
+Los comandos son para Ubuntu/Debian.
+
+**Instalación actual (1/12/2026):** `https://pesaje.fullservicebalanzas.com.ar`, en el VPS de Leal Control (Ubuntu 24.04, SSH por el puerto 5280), código en `/opt/bfs-nube`, sitio de Nginx `/etc/nginx/sites-available/pesaje-bfs`, backups diarios a las 3:15 en `/var/backups/bfs`. El DNS del dominio se administra en Donweb.
 
 ## 1. DNS
 
-En el proveedor del dominio de Balanzas Full Service: registro **A** `pesaje` → IP del VPS. Esperar a que resuelva (`ping pesaje.EJEMPLO.com.ar`).
+En el proveedor del dominio de Balanzas Full Service: registro **A** `pesaje` → IP del VPS. Esperar a que resuelva (`ping pesaje.fullservicebalanzas.com.ar`).
 
 ## 2. Docker (si el VPS todavía no lo tiene)
 
@@ -63,10 +65,10 @@ sudo cp /opt/bfs-nube/deploy/nginx-pesaje.conf /etc/nginx/sites-available/pesaje
 sudo nano /etc/nginx/sites-available/pesaje      # poner el subdominio real
 sudo ln -s /etc/nginx/sites-available/pesaje /etc/nginx/sites-enabled/pesaje
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d pesaje.EJEMPLO.com.ar
+sudo certbot --nginx -d pesaje.fullservicebalanzas.com.ar
 ```
 
-Entrar a `https://pesaje.EJEMPLO.com.ar` con el superadmin. Después se pueden borrar `SUPERADMIN_EMAIL` y `SUPERADMIN_PASSWORD` del `.env` (el usuario ya quedó creado).
+Entrar a `https://pesaje.fullservicebalanzas.com.ar` con el superadmin. Después se pueden borrar `SUPERADMIN_EMAIL` y `SUPERADMIN_PASSWORD` del `.env` (el usuario ya quedó creado).
 
 ## 6. Backups
 
@@ -106,7 +108,7 @@ Al arrancar, la API pone al día la base central y la de cada cliente (migracion
 
 1. Panel → **Nuevo cliente** (nombre, código, email y clave del administrador).
 2. **Porterías** → nombre → **Crear y generar código**. El código se ve una sola vez y vale 7 días.
-3. En la PC de portería (instalada con el MSI de la versión actual): entrar como `admin` (usuario de BFS) → Configuración → **Nube** → dirección `https://pesaje.EJEMPLO.com.ar` y el código → **Conectar**.
+3. En la PC de portería (instalada con el MSI de la versión actual): entrar como `admin` (usuario de BFS) → Configuración → **Nube** → dirección `https://pesaje.fullservicebalanzas.com.ar` y el código → **Conectar**.
 4. Si la portería venía de la 3.x, importar primero (Sistema → Importar) y después conectar: todo lo importado sube a la nube.
 
 ## Consumo
@@ -120,4 +122,5 @@ Con los límites del `.env` (API 512 MB, PostgreSQL 768 MB) alcanza para decenas
 | La web no abre | `sudo docker compose ps`, `sudo docker compose logs api`, `sudo nginx -t` |
 | "Código inválido o vencido" al conectar una portería | Generar otro en el panel (dura 7 días y se usa una vez) |
 | La portería dice "sin conexión" | Que la PC llegue a `https://pesaje...` desde el navegador; el log de la API |
+| Conflictos `22P02: invalid input syntax for type json` al subir pesadas | Nube anterior a 4.0.24: actualizarla (sección 7) y en la portería volver a conectar con un **Código nuevo**, así reenvía todo |
 | Las porterías no reciben licencia | `deploy/secretos/licencias-nube.pem` y el log ("No se encontró la clave de licencias") |
