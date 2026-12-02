@@ -43,3 +43,16 @@ public class CentumPruebaTests
         Assert.Contains(avisos, a => a.Contains("proveedor"));
     }
 }
+
+public class CentumRespuestaTests
+{
+    [Fact]
+    public void Si_el_flujo_de_Centum_falla_no_se_reintenta_solo()
+    {
+        var falla = Bfs.Integrations.Centum.CentumDestino.Interpretar(500, "{\"message\":\"Workflow execution failed\"}");
+        Assert.Equal(Bfs.Integrations.ResultadoEnvio.Rechazado, falla.Resultado);
+
+        Assert.Equal(Bfs.Integrations.ResultadoEnvio.Reintentar, Bfs.Integrations.Centum.CentumDestino.Interpretar(502, "Bad Gateway").Resultado);
+        Assert.Equal(Bfs.Integrations.ResultadoEnvio.Enviado, Bfs.Integrations.Centum.CentumDestino.Interpretar(200, "").Resultado);
+    }
+}

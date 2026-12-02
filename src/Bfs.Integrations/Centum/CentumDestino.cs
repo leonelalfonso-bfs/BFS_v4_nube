@@ -33,15 +33,24 @@ public sealed class CentumDestino : IDestinoIntegracion
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
         using var response = await http.SendAsync(request, ct);
-        var code = (int)response.StatusCode;
-        return code switch
-        {
-            >= 200 and < 300 => new Envio(ResultadoEnvio.Enviado),
-            400 or 422 => new Envio(ResultadoEnvio.Rechazado, $"{code}: {Recortar(await response.Content.ReadAsStringAsync(ct))}"),
-            401 or 403 or 404 => new Envio(ResultadoEnvio.Rechazado, $"{code}: revisar la dirección del webhook de Centum"),
-            _ => new Envio(ResultadoEnvio.Reintentar, $"Centum respondió {code}")
-        };
+        return Interpretar((int)response.StatusCode, await response.Content.ReadAsStringAsync(ct));
     }
+
+    /// <summary>
+    /// Qué hacer con la respuesta. El webhook es un flujo de n8n: cuando un paso del flujo falla (casi siempre por un
+    /// dato de la pesada que Centum no acepta, o porque ya estaba cargada) responde 500 "Workflow execution failed".
+    /// Eso no se arregla reintentando, y reintentar podría duplicarla si el flujo llegó a cargarla antes de fallar:
+    /// queda como rechazada para revisarla y reenviarla a mano. Otros 5xx (caída, mantenimiento) sí se reintentan.
+    /// </summary>
+    public static Envio Interpretar(int code, string cuerpo) => code switch
+    {
+        >= 200 and < 300 => new Envio(ResultadoEnvio.Enviado),
+        400 or 422 => new Envio(ResultadoEnvio.Rechazado, $"{code}: {Recortar(cuerpo)}"),
+        401 or 403 or 404 => new Envio(ResultadoEnvio.Rechazado, $"{code}: revisar la dirección del webhook de Centum"),
+        >= 500 when cuerpo.Contains("Workflow execution failed", StringComparison.OrdinalIgnoreCase) =>
+            new Envio(ResultadoEnvio.Rechazado, $"{code}: el flujo de Centum falló al procesarla (Workflow execution failed). Revisar con quien administra el webhook"),
+        _ => new Envio(ResultadoEnvio.Reintentar, $"Centum respondió {code}")
+    };
 
     private static string Recortar(string s) => s.Length > 500 ? s[..500] + "…" : s;
 }
