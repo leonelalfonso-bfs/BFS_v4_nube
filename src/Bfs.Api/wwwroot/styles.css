@@ -736,3 +736,5 @@ fieldset.solo-lectura button, fieldset.solo-lectura input[type=file] { opacity: 
 
 pre.json-centum { margin: 4px 0 10px; max-height: 440px; overflow: auto; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-family: "Cascadia Mono", "Consolas", monospace; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
 .status-box span.pill { display: inline-block; margin-right: 6px; }
+.aviso-pendiente { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #fee2e2; border: 1px solid #fca5a5; color: #7f1d1d; }
+.aviso-pendiente button { flex: none; }
