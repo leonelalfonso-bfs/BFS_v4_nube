@@ -98,6 +98,9 @@ public static class ConfigKeys
     /// <summary>Qué se imprime al cerrar una pesada: "preguntar", "ticket" o "remito" (remito preimpreso).</summary>
     public const string InagroImpresion = "inagro_impresion";
 
+    /// <summary>"true": no se puede cerrar una pesada sin tanque (sección), que Centum necesita. En la entrada no se pide.</summary>
+    public const string InagroTanqueObligatorio = "inagro_tanque_obligatorio";
+
     /// <summary>Corrimiento del remito preimpreso en mm (positivo = a la derecha / hacia abajo), por si la impresora lo tira corrido.</summary>
     public const string InagroRemitoAjusteX = "inagro_remito_ajuste_x";
     public const string InagroRemitoAjusteY = "inagro_remito_ajuste_y";

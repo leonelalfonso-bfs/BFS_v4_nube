@@ -951,7 +951,7 @@ function inagroOperacion() {
 
 function inagroCarga() {
   return `
-        <div><label>Tanque</label>${conAlta(`<input id="in_tanque" list="dl_tanques" autocomplete="off" maxlength="40" />`, "tanques", "in_tanque")}</div>
+        <div><label>Tanque${state.funciones.inagroTanqueObligatorio && state.selectedPesadaId ? " *" : ""}</label>${conAlta(`<input id="in_tanque" list="dl_tanques" autocomplete="off" maxlength="40" />`, "tanques", "in_tanque")}</div>
         <div><label>Código producto</label><input id="in_productoCodigo" maxlength="10" /></div>
         <div><label>Análisis</label><input id="in_analisis" inputmode="numeric" maxlength="6" /></div>
         <div><label>Precintos</label><input id="in_precintos" /></div>`;
@@ -2246,6 +2246,7 @@ async function renderConfigGeneral() {
         <div><label>Al cerrar una pesada imprimir</label><select id="c_in_impresion">
           ${[["preguntar", "Preguntar cada vez"], ["ticket", "Ticket estándar"], ["remito", "Remito preimpreso"]].map(([v, t]) =>
             `<option value="${v}" ${(c.inagro_impresion || "preguntar") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+        <div><label>Tanque obligatorio al cerrar (en la entrada no se pide)</label>${yesNo("c_in_tanque", c.inagro_tanque_obligatorio || "false")}</div>
         <div><label>Remito: correr a la derecha (mm, negativo = izquierda)</label><input id="c_in_ax" type="number" step="0.5" value="${esc(c.inagro_remito_ajuste_x || "0")}" /></div>
         <div><label>Remito: correr hacia abajo (mm, negativo = arriba)</label><input id="c_in_ay" type="number" step="0.5" value="${esc(c.inagro_remito_ajuste_y || "0")}" /></div>
       </div>
@@ -2257,6 +2258,7 @@ async function saveInagro() {
   await saveConfig({
     inagro_planta: val("c_in_planta"),
     inagro_impresion: val("c_in_impresion"),
+    inagro_tanque_obligatorio: val("c_in_tanque"),
     inagro_remito_ajuste_x: val("c_in_ax") || "0",
     inagro_remito_ajuste_y: val("c_in_ay") || "0"
   });

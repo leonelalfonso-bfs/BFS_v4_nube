@@ -267,6 +267,26 @@ public class InagroTests
     }
 
     [Fact]
+    public async Task El_tanque_obligatorio_se_pide_al_cerrar_y_no_en_la_entrada()
+    {
+        await using var api = await TestApi.Iniciar(extra: "--Bfs:Edicion=Inagro");
+        await api.Configurar(new() { [ConfigKeys.InagroTanqueObligatorio] = "true" });
+        using var admin = await api.LoginAdmin();
+
+        var entrada = await admin.PostAsJsonAsync("/api/pesadas/entrada", new { empresaId = TestApi.Empresa1, patenteChasis = "TQ111AA", pesoEntrada = 40000, inagro = new { movimiento = 1 } });
+        Assert.True(entrada.IsSuccessStatusCode, await entrada.Content.ReadAsStringAsync());
+        var id = (await entrada.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        object Datos(string? tanque) => new { empresaId = TestApi.Empresa1, patenteChasis = "TQ111AA", inagro = new { movimiento = 1, tanque } };
+
+        var sinTanque = await admin.PostAsJsonAsync($"/api/pesadas/{id}/salida", new { pesoSalida = 15000, datos = Datos(null) });
+        Assert.Equal(HttpStatusCode.BadRequest, sinTanque.StatusCode);
+        Assert.Contains("tanque", await sinTanque.Content.ReadAsStringAsync());
+
+        var conTanque = await admin.PostAsJsonAsync($"/api/pesadas/{id}/salida", new { pesoSalida = 15000, datos = Datos("TK 12") });
+        Assert.True(conTanque.IsSuccessStatusCode, await conTanque.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task La_completa_no_tiene_nada_de_inagro()
     {
         await using var api = await TestApi.Iniciar();

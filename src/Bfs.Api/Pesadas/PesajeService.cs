@@ -99,6 +99,7 @@ public class PesajeService
             pesada.PesoSalida = 0;
             pesada.OperadorSalida = op.Email;
             pesada.TaraPallets = 0;
+            if (FaltaParaCerrar(pesada, configs) is { } falta) return falta;
             Cerrar(pesada);
         }
 
@@ -211,6 +212,7 @@ public class PesajeService
         pesada.SalidaManualPor = peso.Manual ? op.Email : null;
         pesada.OperadorSalida = op.Email;
         pesada.TaraPallets = TaraPalletsHabilitada(configs) ? Math.Max(0, req.TaraPallets ?? pesada.TaraPallets) : 0;
+        if (FaltaParaCerrar(pesada, configs) is { } falta) return falta;
         Cerrar(pesada);
         var (capturaFotos, manualFotos) = CapturaDeFotos(req.Partes, req.CapturaId, req.PesoSalida);
         await AgregarFotos(pesada, LadosBalanza.Salida, capturaFotos, manualFotos);
@@ -267,6 +269,7 @@ public class PesajeService
         pesada.BalanzaSalida = null;
         pesada.SalidaManualPor = taraManual ? op.Email : null;
         pesada.OperadorSalida = op.Email;
+        if (FaltaParaCerrar(pesada, configs) is { } falta) return falta;
         Cerrar(pesada);
         await AgregarFotos(pesada, LadosBalanza.Entrada, req.Datos.CapturaId, req.Datos.PesoEntrada);
 
@@ -712,6 +715,12 @@ public class PesajeService
         var encontrados = await set.AsNoTracking().Where(cond).Take(2).ToListAsync();
         return encontrados.Count == 1 ? encontrados[0] : null;
     }
+
+    /// <summary>INAGRO: datos que se piden recién al cerrar (en la entrada todavía no se conocen).</summary>
+    private ResultadoPesaje? FaltaParaCerrar(Pesada p, Dictionary<string, string> configs) =>
+        _edicion == Edicion.Inagro && Si(configs, ConfigKeys.InagroTanqueObligatorio) && string.IsNullOrWhiteSpace(p.Inagro?.Tanque)
+            ? ResultadoPesaje.Invalida("Falta el tanque: es obligatorio para cerrar la pesada (va a Centum como sección)")
+            : null;
 
     private static void Cerrar(Pesada p)
     {
