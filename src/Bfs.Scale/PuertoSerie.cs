@@ -30,7 +30,9 @@ public sealed class PuertoSerieFactory : IPuertoSerieFactory
 
         // Abrir primero y configurar después: con CH340 en Windows 11 configurar al abrir suele fallar
         // (SetCommState error 31). Es el mismo rodeo que hacía la 3.x con jSerialComm.
-        var port = new SerialPort(c.Puerto) { Handshake = Handshake.None, DtrEnable = false, RtsEnable = false };
+        // DTR y RTS encendidos, como los abría la 3.x (jSerialComm los prende por defecto): hay indicadores, y
+        // conversores RS-232 que se alimentan de esas líneas, que con DTR/RTS apagados no transmiten nada.
+        var port = new SerialPort(c.Puerto) { Handshake = Handshake.None, DtrEnable = true, RtsEnable = true };
         try
         {
             port.Open();
@@ -38,7 +40,7 @@ public sealed class PuertoSerieFactory : IPuertoSerieFactory
         catch
         {
             port.Dispose();
-            port = new SerialPort(c.Puerto, c.Baudios, parity, c.DataBits, stop) { Handshake = Handshake.None };
+            port = new SerialPort(c.Puerto, c.Baudios, parity, c.DataBits, stop) { Handshake = Handshake.None, DtrEnable = true, RtsEnable = true };
             port.Open();
             return new PuertoStream(port);
         }
