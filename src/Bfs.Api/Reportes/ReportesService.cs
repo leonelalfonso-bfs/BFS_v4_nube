@@ -70,13 +70,34 @@ public class ReportesService
         return q;
     }
 
-    public async Task<PaginaPesadas> ListarAsync(FiltroPesadas f, int pagina, int tamano)
+    /// <summary>Órdenes de la pantalla Pesadas. Por defecto, la última que entró arriba.</summary>
+    public static class Ordenes
+    {
+        public const string Recientes = "recientes";
+        public const string Antiguas = "antiguas";
+        public const string UltimoMovimiento = "movimiento";
+        public const string TicketDesc = "ticket_desc";
+        public const string TicketAsc = "ticket_asc";
+    }
+
+    public static IQueryable<Pesada> Ordenar(IQueryable<Pesada> q, string? orden) => orden switch
+    {
+        Ordenes.Antiguas => q.OrderBy(p => p.EntradaEn),
+        // Entrada o salida, lo último que pasó: un camión que sale ahora sube arriba aunque haya entrado ayer.
+        Ordenes.UltimoMovimiento => q.OrderByDescending(p => p.SalidaEn ?? p.EntradaEn),
+        // El ticket es texto ("8641" o "01-000123"): primero por largo, así 999 va antes que 8641.
+        Ordenes.TicketDesc => q.OrderByDescending(p => p.TicketNumero.Length).ThenByDescending(p => p.TicketNumero).ThenByDescending(p => p.EntradaEn),
+        Ordenes.TicketAsc => q.OrderBy(p => p.TicketNumero.Length).ThenBy(p => p.TicketNumero).ThenBy(p => p.EntradaEn),
+        _ => q.OrderByDescending(p => p.EntradaEn)
+    };
+
+    public async Task<PaginaPesadas> ListarAsync(FiltroPesadas f, int pagina, int tamano, string? orden = null)
     {
         pagina = Math.Max(1, pagina);
         tamano = Math.Clamp(tamano, 1, TamanoMaximo);
         var q = Filtrar(f);
         var totales = await TotalesAsync(q);
-        var items = await q.OrderByDescending(p => p.EntradaEn).Skip((pagina - 1) * tamano).Take(tamano).ToListAsync();
+        var items = await Ordenar(q, orden).Skip((pagina - 1) * tamano).Take(tamano).ToListAsync();
         return new PaginaPesadas(items, totales.Cantidad, pagina, tamano, totales);
     }
 

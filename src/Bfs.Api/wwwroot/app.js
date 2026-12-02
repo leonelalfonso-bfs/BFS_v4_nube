@@ -2447,6 +2447,27 @@ function filtrosQuery(extra = {}) {
   return q.toString();
 }
 
+const ORDENES_PESADAS = [
+  ["recientes", "Más recientes primero"],
+  ["movimiento", "Último movimiento (entrada o salida)"],
+  ["ticket_desc", "Ticket, de mayor a menor"],
+  ["ticket_asc", "Ticket, de menor a mayor"],
+  ["antiguas", "Más antiguas primero"]
+];
+
+/** El orden elegido queda guardado en esta PC (no es un filtro: "Limpiar" no lo cambia). */
+function ordenPesadas() {
+  let o = null;
+  try { o = localStorage.getItem("bfs_orden_pesadas"); } catch { }
+  return ORDENES_PESADAS.some(([v]) => v === o) ? o : "recientes";
+}
+
+function cambiarOrdenPesadas(orden) {
+  try { localStorage.setItem("bfs_orden_pesadas", orden); } catch { }
+  leerFiltros();
+  renderReportes();
+}
+
 function leerFiltros() {
   state.filtros = {
     desde: val("f_desde"), hasta: val("f_hasta"), empresaId: val("f_empresa"), cliente: val("f_cliente"),
@@ -2461,7 +2482,9 @@ function kg(n) {
 
 async function renderReportes() {
   const f = state.filtros;
-  const r = await api(`/api/reportes/pesadas?${filtrosQuery({ pagina: state.pagina, tamano: 50 })}`);
+  const orden = ordenPesadas();
+  const r = await api(`/api/reportes/pesadas?${filtrosQuery({ pagina: state.pagina, tamano: 50, orden })}`);
+  const conFiltros = Object.values(f).some(v => v !== "" && v != null);
   const paginas = Math.max(1, Math.ceil(r.total / r.tamano));
   state.reporteItems = r.items;
   const t = r.totales;
@@ -2478,7 +2501,10 @@ async function renderReportes() {
         <div><label>Transporte</label><input id="f_transporte" value="${esc(f.transporte)}" /></div>
         <div><label>Producto</label><input id="f_producto" value="${esc(f.producto)}" /></div>
         <div><label>Ticket, patente, chofer o remito</label><input id="f_texto" value="${esc(f.texto)}" /></div>
+        <div><label>Ordenar por</label><select id="f_orden" onchange="cambiarOrdenPesadas(this.value)">${opt(ORDENES_PESADAS, orden)}</select></div>
       </div>
+      ${conFiltros ? `<p class="aviso-filtros">Hay filtros aplicados: la lista no muestra todas las pesadas.
+        <button class="btn" onclick="state.filtros={};state.pagina=1;renderReportes()">Ver todas</button></p>` : ""}
       <div class="btn-row">
         <button class="btn-primary" onclick="leerFiltros();renderReportes()">Buscar</button>
         <button class="btn" onclick="state.filtros={};state.pagina=1;renderReportes()">Limpiar</button>

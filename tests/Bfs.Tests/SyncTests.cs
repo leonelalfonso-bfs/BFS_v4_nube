@@ -350,3 +350,50 @@ public class AplicadorSyncTests : IAsyncLifetime
         Assert.Equal(1, await _db.Productos.CountAsync());
     }
 }
+
+/// <summary>Órdenes de la pantalla Pesadas.</summary>
+public class OrdenPesadasTests : IAsyncLifetime
+{
+    private readonly TempDir _tmp = new();
+    private BfsDbContext _db = null!;
+
+    public async Task InitializeAsync()
+    {
+        var o = new DbContextOptionsBuilder<BfsDbContext>();
+        BfsDatabase.Configurar(o, ModoDespliegue.Nodo, BfsDatabase.SqliteConnectionString(_tmp.File("bfs.db")));
+        _db = new BfsDbContext(o.Options);
+        await _db.Database.MigrateAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _db.DisposeAsync();
+        _tmp.Dispose();
+    }
+
+    [Fact]
+    public async Task Se_ordena_por_fecha_por_ultimo_movimiento_y_por_ticket_numerico()
+    {
+        var empresa = new Empresa { Nombre = "Inagro" };
+        _db.Empresas.Add(empresa);
+        var t0 = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+        Pesada P(string ticket, int horas, int? salida = null) => new()
+        {
+            EmpresaId = empresa.Id, TicketNumero = ticket, EntradaEn = t0.AddHours(horas),
+            SalidaEn = salida is { } s ? t0.AddHours(s) : null, Estado = salida == null ? EstadosPesada.Entrada : EstadosPesada.Salida
+        };
+        // 999 entró hace mucho y salió recién; 8641 es la última que entró; 8640 entró antes y sigue pendiente.
+        _db.Pesadas.AddRange(P("999", 0, salida: 30), P("8640", 10), P("8641", 20, salida: 21));
+        await _db.SaveChangesAsync();
+        var reportes = new Bfs.Api.Reportes.ReportesService(_db, new BfsOptions());
+
+        async Task<string[]> Orden(string? orden) =>
+            (await reportes.ListarAsync(new Bfs.Api.Reportes.FiltroPesadas(), 1, 50, orden)).Items.Select(p => p.TicketNumero).ToArray();
+
+        Assert.Equal(["8641", "8640", "999"], await Orden(null));
+        Assert.Equal(["999", "8640", "8641"], await Orden("antiguas"));
+        Assert.Equal(["999", "8641", "8640"], await Orden("movimiento"));
+        Assert.Equal(["8641", "8640", "999"], await Orden("ticket_desc"));
+        Assert.Equal(["999", "8640", "8641"], await Orden("ticket_asc"));
+    }
+}
