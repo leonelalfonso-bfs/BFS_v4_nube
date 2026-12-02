@@ -754,7 +754,8 @@ async function renderPesaje() {
         <div><h3 style="margin:0">Salida del ticket ${esc(salida.ticketNumero)}</h3>
           <p style="margin:4px 0 0">${esc(empresaName(salida.empresaId))} · entrada ${esc(hora(salida.entradaEn))} · ${salida.pesoEntrada} kg${salida.entradaManualPor ? " (manual)" : ""}</p></div>
         <span class="pill pill-warn">Pesada de salida</span>
-      </div>` : `<div class="form-head">
+      </div>
+      <div id="netoSalida"></div>` : `<div class="form-head">
         <h3 style="margin:0">${modo === "tara" ? "Pesar con tara conocida" : "Datos del ticket"}</h3>
         <span class="pill pill-ticket">Próximo ticket: <strong id="formProximoTicket">${esc(proximoTicket)}</strong></span>
       </div>`}
@@ -824,7 +825,10 @@ async function renderPesaje() {
       <div class="tabla-scroll" id="pendientesTabla">${tablaPendientesHtml()}</div>
     </div>` : ""}
   `;
-  if (salida) mostrarEntrada(salida);
+  if (salida) {
+    mostrarEntrada(salida);
+    pintarNetoSalida();
+  }
   cargarChoferes();
 }
 
@@ -1074,7 +1078,32 @@ function bloqueCapturaSimple() {
 function pintarCaptura() {
   const el = document.getElementById("captura");
   if (el) el.innerHTML = bloqueCaptura();
+  pintarNetoSalida();
 }
+
+/**
+ * En la salida, apenas hay peso (capturado o a mano) se ve el neto que va a quedar, sin esperar al ticket.
+ * Misma cuenta que el servidor: bruto = el mayor, tara = el menor, neto = bruto - tara - tara de pallets.
+ */
+function pintarNetoSalida() {
+  const el = document.getElementById("netoSalida");
+  if (!el) return;
+  const p = (state.pendientes || []).find(x => x.id === state.selectedPesadaId);
+  const salida = manual().peso ?? (state.capturaModo === "simple" || !state.capturaModo ? state.captura?.kilogramos : null);
+  if (!p || salida == null || !Number.isFinite(salida)) { el.innerHTML = ""; return; }
+  const pallets = Math.max(0, Number(val("taraPallets")) || 0);
+  const bruto = Math.max(p.pesoEntrada, salida), tara = Math.min(p.pesoEntrada, salida);
+  const neto = Math.max(0, bruto - tara - pallets);
+  const n = x => x.toLocaleString("es-AR");
+  el.innerHTML = `<div class="neto-salida">
+      <div><span>Bruto</span><strong>${n(bruto)} kg</strong></div>
+      <div><span>Tara</span><strong>${n(tara)} kg</strong></div>
+      ${pallets ? `<div><span>Pallets</span><strong>${n(pallets)} kg</strong></div>` : ""}
+      <div class="neto-salida-neto"><span>Neto</span><strong>${n(neto)} kg</strong></div>
+    </div>`;
+}
+
+document.addEventListener("input", e => { if (["pm_kg", "taraPallets"].includes(e.target?.id)) pintarNetoSalida(); });
 
 /** Con <balanzaId>, captura de esa balanza y la deja "en uso"; sin él, de la que está en uso. */
 async function capturarPeso(balanzaId) {

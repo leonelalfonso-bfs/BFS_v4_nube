@@ -735,3 +735,9 @@ fieldset.solo-lectura button, fieldset.solo-lectura input[type=file] { opacity: 
 .aviso-filtros { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 0; padding: 8px 12px; border-radius: 10px; background: #fff4d6; color: #7a5300; font-weight: 600; }
 .aviso-pendiente { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #fee2e2; border: 1px solid #fca5a5; color: #7f1d1d; }
 .aviso-pendiente button { flex: none; }
+.neto-salida { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
+.neto-salida > div { flex: 1 1 120px; padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+.neto-salida span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+.neto-salida strong { font-size: 18px; font-family: "Cascadia Mono", "Consolas", monospace; }
+.neto-salida .neto-salida-neto { background: #dcfce7; border-color: #86efac; }
+.neto-salida .neto-salida-neto strong { color: #065f46; font-size: 22px; }
