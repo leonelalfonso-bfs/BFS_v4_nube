@@ -470,7 +470,7 @@ function inputField(id, label, opts = {}) {
     return `<div><label>${esc(label)}${req}</label><select id="${id}">${opts.options}</select></div>`;
   }
   if (opts.list) {
-    const input = `<input id="${id}" list="${opts.list}" autocomplete="off" />`;
+    const input = `<input id="${id}" list="${opts.list}" autocomplete="off"${opts.change ? ` onchange="${opts.change}"` : ""} />`;
     return `<div><label>${esc(label)}${req}</label>${opts.alta ? conAlta(input, opts.alta, id) : input}</div>`;
   }
   if (opts.blur) {
@@ -479,7 +479,7 @@ function inputField(id, label, opts = {}) {
   if (opts.type === "textarea") {
     return `<div style="grid-column:1/-1"><label>${esc(label)}${req}</label><textarea id="${id}"></textarea></div>`;
   }
-  return `<div><label>${esc(label)}${req}</label><input id="${id}" ${opts.type ? `type="${opts.type}"` : ""} value="${opts.value ?? ""}" /></div>`;
+  return `<div><label>${esc(label)}${req}</label><input id="${id}" ${opts.type ? `type="${opts.type}"` : ""} value="${opts.value ?? ""}"${opts.change ? ` onchange="${opts.change}"` : ""} /></div>`;
 }
 
 function datalist(id, items) {
@@ -728,9 +728,9 @@ async function renderPesaje() {
         ${f("patenteChasis", inputField("patenteChasis", modo === "tara" ? "Patente / carro" : lbl("patenteChasis", "Patente chasis"), { blur: "autocompletarPatente()" }))}
         ${modo === "tara" ? `<div class="status-box"><span>Tara guardada</span><strong id="taraGuardada">-</strong></div>` : ""}
         ${f("patenteAcoplado", inputField("patenteAcoplado", lbl("patenteAcoplado", "Patente acoplado")))}
-        ${f("conductor", inputField("conductor", lbl("conductor", "Conductor")))}
+        ${f("conductor", inputField("conductor", lbl("conductor", "Conductor"), { list: "dl_choferes", change: "completarChofer('conductor')" }))}
         ${f("tipoDocumento", inputField("tipoDocumento", lbl("tipoDocumento", "Tipo de documento"), { type: "select", options: `<option></option>${opciones(TIPOS_DOCUMENTO)}` }))}
-        ${f("documento", inputField("documento", lbl("documento", "Documento")))}
+        ${f("documento", inputField("documento", lbl("documento", "Documento"), { change: "completarChofer('documento')" }))}
         ${f("nacionalidad", inputField("nacionalidad", lbl("nacionalidad", "Nacionalidad")))}
         ${inagro ? `<div><label>CUIL chofer</label><input id="in_cuilChofer" inputmode="numeric" maxlength="13" placeholder="11 números" /></div>` : ""}`;
 
@@ -746,7 +746,8 @@ async function renderPesaje() {
       ${datalist("dl_sucursales", sucursales.map(s => s.nombre))}` : ""}
       ${datalist("dl_clientes", clientes.map(c => c.razonSocial))}
       ${datalist("dl_transportes", transportes.map(t => t.razonSocial))}
-      ${datalist("dl_productos", productos.map(p => p.nombre))}`;
+      ${datalist("dl_productos", productos.map(p => p.nombre))}
+      <datalist id="dl_choferes">${opcionesChoferes()}</datalist>`;
 
   const formulario = modo === "tomar" ? `
     <div class="card">
@@ -847,6 +848,7 @@ async function renderPesaje() {
   `;
   if (inagro) prepararInagro();
   if (salida) mostrarEntrada(salida);
+  cargarChoferes();
 }
 
 function textoBusquedaPendiente(p) {
@@ -1886,17 +1888,71 @@ async function autocompletarPatente() {
   if (!d) return;
   const fill = (id, value) => {
     const el = document.getElementById(id);
-    if (el && !el.value && value) el.value = value;
+    if (el && !el.value && value) {
+      el.value = value;
+      el.dataset.auto = "1";
+    }
   };
+  const conductorVacio = !val("conductor");
   fill("patenteAcoplado", d.patenteAcoplado);
   fill("conductor", d.conductor);
   fill("documento", d.documento);
   fill("transporte", d.transporte);
   fill("nacionalidad", d.nacionalidad);
-  const tipoDoc = document.getElementById("tipoDocumento");
-  if (tipoDoc && !tipoDoc.value && d.tipoDocumento) tipoDoc.value = d.tipoDocumento;
+  fill("tipoDocumento", d.tipoDocumento);
+  // Los datos del chofer salen de su propia memoria (pueden ser más nuevos que los que quedaron con este camión).
+  if (conductorVacio) completarChofer("conductor", true);
   toast("Datos de la última vez completados");
 }
+
+/**
+ * Memoria de choferes, independiente del camión: al elegir el conductor (o escribir su documento) se completan
+ * documento, tipo, nacionalidad y CUIL con los últimos datos que se cargaron de esa persona, venga con la patente que venga.
+ */
+const CAMPOS_CHOFER = [["documento", "documento"], ["tipoDocumento", "tipoDocumento"], ["nacionalidad", "nacionalidad"], ["in_cuilChofer", "cuil"]];
+
+async function cargarChoferes() {
+  try { state.choferes = await api("/api/choferes"); } catch { state.choferes = state.choferes || []; }
+  const dl = document.getElementById("dl_choferes");
+  if (dl) dl.innerHTML = opcionesChoferes();
+}
+
+function opcionesChoferes() {
+  return (state.choferes || []).map(c => `<option value="${esc(c.conductor)}">${esc(c.documento || "")}</option>`).join("");
+}
+
+function completarChofer(desde, silencioso = false) {
+  const lista = state.choferes || [];
+  const digitos = s => String(s || "").replace(/\D/g, "");
+  let chofer = null;
+  if (desde === "documento") {
+    const doc = digitos(val("documento"));
+    if (doc.length < 6) return;
+    chofer = lista.find(c => digitos(c.documento) === doc);
+  } else {
+    const nombre = normalizar(val("conductor")).replace(/\s+/g, " ").trim();
+    if (!nombre) return;
+    chofer = lista.find(c => normalizar(c.conductor) === nombre);
+  }
+  const campos = desde === "documento" ? [["conductor", "conductor"], ...CAMPOS_CHOFER.slice(1)] : CAMPOS_CHOFER;
+  for (const [id, dato] of campos) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (chofer) {
+      if (!chofer[dato]) continue;
+      el.value = chofer[dato];
+      el.dataset.auto = "1";
+    } else if (el.dataset.auto && !silencioso) {
+      // Era de otro chofer (lo había puesto la memoria): no se deja colgado con el nuevo nombre.
+      el.value = "";
+      delete el.dataset.auto;
+    }
+  }
+  if (chofer && !silencioso) toast("Datos del chofer completados");
+}
+
+// Lo que escribe el operador deja de ser "autocompletado" y la memoria ya no lo pisa ni lo borra.
+document.addEventListener("input", e => { if (e.target?.dataset?.auto) delete e.target.dataset.auto; });
 
 function rolOptions(selected) {
   const roles = !selected || state.rolesAsignables.includes(selected) ? state.rolesAsignables : [selected, ...state.rolesAsignables];
