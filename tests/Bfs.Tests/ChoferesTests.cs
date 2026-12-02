@@ -26,3 +26,20 @@ public class ChoferesTests
         Assert.Equal("20301112223", juan.Cuil);
     }
 }
+
+public class CentumPruebaTests
+{
+    [Fact]
+    public void Avisa_los_obligatorios_de_Centum_que_quedan_vacios()
+    {
+        var p = new Bfs.Core.Entities.Pesada { Neto = 0, Inagro = new Bfs.Core.Entities.DatosInagro { Movimiento = Bfs.Core.MovimientosInagro.Compras } };
+        var json = Bfs.Integrations.Centum.CentumMapper.FromPesada(p, "1", new DateTime(2026, 12, 2, 10, 0, 0));
+
+        var avisos = Bfs.Api.Integraciones.CentumPruebaEndpoints.Avisos(json);
+
+        Assert.Contains(avisos, a => a.Contains("numero_remito"));
+        Assert.Contains(avisos, a => a.Contains("producto_codigo"));
+        Assert.Contains(avisos, a => a.Contains("peso_neto_kg"));
+        Assert.Contains(avisos, a => a.Contains("proveedor"));
+    }
+}

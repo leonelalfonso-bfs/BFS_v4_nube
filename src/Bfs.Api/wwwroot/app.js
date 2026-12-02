@@ -2449,9 +2449,102 @@ function renderConfigApi() {
         <div style="grid-column:1/-1"><label>Webhook</label><input id="c_centum_ep" value="${esc(c.centum_endpoint || "")}" placeholder="https://automate.gauchocode.com/webhook/..." /></div>
       </div>
       <div class="btn-row"><button class="btn-primary" onclick="saveCentum()">Guardar Centum</button></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Probar envío a Centum</h3>
+      <p>Elegí una pesada cerrada para ver el JSON exacto que se le manda a Centum. Mirarlo no envía nada; para probar el webhook usá "Enviar esta pesada".</p>
+      <div class="grid2">
+        <div><label>Buscar por ticket</label><input id="cp_q" type="search" autocomplete="off" placeholder="Número de ticket" oninput="buscarPesadasCentum(this.value)" /></div>
+        <div><label>Pesada</label><select id="cp_pesada" onchange="verJsonCentum(this.value)"><option value="">Cargando...</option></select></div>
+        <div style="grid-column:1/-1"><label>Dirección para la prueba (opcional)</label>
+          <input id="cp_url" autocomplete="off" placeholder="Vacío = el webhook de Centum configurado arriba" /></div>
+      </div>
+      <div id="cp_vista"></div>
     </div>` : ""}
     <div class="card" id="envios"></div>`;
   cargarEnvios();
+  if (esInagro()) buscarPesadasCentum("");
+}
+
+/* Probar envío a Centum: como el "Probador de API" de la 3.x. */
+let buscarCentumTimer = null;
+function buscarPesadasCentum(q) {
+  clearTimeout(buscarCentumTimer);
+  buscarCentumTimer = setTimeout(async () => {
+    const sel = document.getElementById("cp_pesada");
+    if (!sel) return;
+    let lista = [];
+    try { lista = await api("/api/centum/prueba/pesadas" + (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : "")); } catch (e) { toast(limpiarError(e), "err"); }
+    const fecha = d => d ? new Date(d).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "";
+    sel.innerHTML = lista.length
+      ? `<option value="">Elegí una pesada (${lista.length})</option>` + lista.map(p =>
+          `<option value="${p.id}">Ticket ${esc(p.ticket)} · ${fecha(p.salida)} · ${esc(p.empresa)} · ${esc(p.producto || "-")} · ${(p.neto ?? 0).toLocaleString("es-AR")} kg</option>`).join("")
+      : `<option value="">No hay pesadas cerradas${q.trim() ? " con ese ticket" : ""}</option>`;
+    if (lista.length === 1) {
+      sel.value = lista[0].id;
+      verJsonCentum(lista[0].id);
+    }
+  }, q ? 300 : 0);
+}
+
+async function verJsonCentum(id) {
+  const el = document.getElementById("cp_vista");
+  if (!el) return;
+  if (!id) { el.innerHTML = ""; return; }
+  let v;
+  try { v = await api(`/api/centum/prueba/${id}`); } catch (e) { el.innerHTML = `<p class="error">${esc(limpiarError(e))}</p>`; return; }
+  state.centumPrueba = v;
+  const fecha = d => new Date(d).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
+  const sociedad = { 1: "1 · Inagro S.A.", 2: "2 · Inagro S.R.L.", 3: "3 · Otros", 4: "4 · No vincula Centum" }[v.sociedad] || (v.sociedad || "sin sociedad");
+  el.innerHTML = `
+    <div class="status-box" style="margin:12px 0">
+      <span>Ticket ${esc(v.ticket)} · sociedad ${esc(sociedad)}</span>
+      <div>${!v.envia ? `<span class="pill pill-warn">No se envía</span> ${esc(v.motivo || "")}`
+        : v.centumActivo ? `<span class="pill pill-ok">Se envía a Centum al cerrar</span>`
+        : `<span class="pill pill-warn">Envío a Centum apagado</span> No sale sola; se puede mandar desde Pesadas o con el botón de abajo.`}</div>
+    </div>
+    ${v.avisos.length ? `<div class="aviso-filtros" style="margin-bottom:10px"><span><strong>Revisar:</strong> ${v.avisos.map(esc).join(" · ")}</span></div>` : ""}
+    <label>JSON que recibe Centum</label>
+    <pre class="json-centum">${esc(v.json)}</pre>
+    <div class="btn-row">
+      <button class="btn" onclick="copiarJsonCentum()">Copiar JSON</button>
+      <button class="btn-primary" onclick="enviarPruebaCentum('${v.id}')">Enviar esta pesada</button>
+    </div>
+    <div id="cp_respuesta"></div>
+    ${v.envios.length ? `<label style="margin-top:12px">Envíos de esta pesada</label>
+    <table><tr><th>Fecha</th><th>Estado</th><th>Intentos</th><th>Detalle</th></tr>
+      ${v.envios.map(e => { const [cls, label] = estadoEnvio[e.estado] || ["pill-info", e.estado];
+        return `<tr><td>${fecha(e.creadoEn)}</td><td><span class="pill ${cls}">${label}</span></td><td>${e.intentos}</td><td>${esc(e.error || "")}</td></tr>`; }).join("")}
+    </table>` : ""}`;
+}
+
+async function copiarJsonCentum() {
+  try {
+    await navigator.clipboard.writeText(state.centumPrueba?.json || "");
+    toast("JSON copiado");
+  } catch {
+    toast("No se pudo copiar: seleccioná el texto y copialo a mano", "err");
+  }
+}
+
+async function enviarPruebaCentum(id) {
+  const url = val("cp_url").trim();
+  const destino = url || "el webhook de Centum configurado";
+  if (!confirm(`Se manda esta pesada de verdad a ${destino}. Si es el webhook real, Centum la puede registrar. ¿Seguir?`)) return;
+  const el = document.getElementById("cp_respuesta");
+  el.innerHTML = `<p>Enviando...</p>`;
+  try {
+    const r = await api(`/api/centum/prueba/${id}/enviar`, { method: "POST", body: JSON.stringify({ url: url || null }) });
+    el.innerHTML = `
+      <div class="status-box" style="margin:12px 0">
+        <span style="text-transform:none;letter-spacing:0">${esc(r.url)} · ${r.milisegundos} ms</span>
+        <strong>${r.ok ? `<span class="pill pill-ok">Respondió ${r.status}</span>` : `<span class="pill pill-err">${r.status ? "Respondió " + r.status : "Sin respuesta"}</span>`}</strong>
+      </div>
+      <label>Respuesta</label>
+      <pre class="json-centum">${esc(r.respuesta || "(vacía)")}</pre>`;
+  } catch (e) {
+    el.innerHTML = `<p class="error">${esc(limpiarError(e))}</p>`;
+  }
 }
 
 async function saveCentum() {

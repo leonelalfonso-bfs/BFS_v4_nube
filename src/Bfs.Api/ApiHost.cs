@@ -158,6 +158,7 @@ public static class ApiHost
         if (options.Modo == ModoDespliegue.Nodo) api.MapAutomatizacionEndpoints();
         // La Estándar no tiene API para conectar con otros sistemas ni nube.
         if (Ediciones.TieneIntegraciones(options.Edicion)) api.MapIntegracionEndpoints();
+        if (options.Edicion == Edicion.Inagro) api.MapCentumPruebaEndpoints();
         if (options.Modo == ModoDespliegue.Nube)
         {
             api.MapSuperadminEndpoints();
