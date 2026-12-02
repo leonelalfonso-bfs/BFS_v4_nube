@@ -11,7 +11,7 @@ public static class ReporteEndpoints
         api.MapGet("/reportes/pesadas", async ([AsParameters] FiltroQuery q, ReportesService reportes, ClaimsPrincipal user) =>
         {
             var filtro = Filtro(q, user);
-            return filtro == null ? Results.Forbid() : Results.Ok(await reportes.ListarAsync(filtro, q.Pagina ?? 1, q.Tamano ?? 50));
+            return filtro == null ? Results.Forbid() : Results.Ok(await reportes.ListarAsync(filtro, q.Pagina ?? 1, q.Tamano ?? 50, q.Orden));
         });
 
         api.MapGet("/reportes/resumen", async (int? dias, ReportesService reportes, ClaimsPrincipal user) =>
@@ -48,4 +48,5 @@ public record FiltroQuery(
     string? Texto = null,
     string? Estado = null,
     int? Pagina = null,
-    int? Tamano = null);
+    int? Tamano = null,
+    string? Orden = null);

@@ -730,3 +730,6 @@ fieldset.seccion legend {
 
 /* Configuración en la nube: la manda la portería, se ve pero no se cambia. */
 fieldset.solo-lectura button, fieldset.solo-lectura input[type=file] { opacity: .45; cursor: not-allowed; }
+
+/* Pesadas: aviso de que la lista está filtrada. */
+.aviso-filtros { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 12px 0 0; padding: 8px 12px; border-radius: 10px; background: #fff4d6; color: #7a5300; font-weight: 600; }

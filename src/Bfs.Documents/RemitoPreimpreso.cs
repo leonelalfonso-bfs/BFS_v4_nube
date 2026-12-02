@@ -97,10 +97,11 @@ public static class RemitoPreimpreso
                     l.Layer().OffsetX(25 + dx).OffsetY(AltoA4 - 175 + dy).Width(540).Text(general).FontSize(11);
                 }
 
-                // Observaciones del remito: recuadro a la derecha, bajo el ticket
+                // Observaciones del remito: recuadro a la derecha, bajo el ticket. Del alto del texto, como la celda
+                // de la 3.x (sin ShrinkVertical la capa le da todo el alto que queda y el recuadro llega al pie de la hoja).
                 if (!string.IsNullOrWhiteSpace(i.ObservacionesRemito))
                 {
-                    l.Layer().OffsetX(426 + dx).OffsetY(AltoA4 - 540 + dy).Width(150)
+                    l.Layer().OffsetX(426 + dx).OffsetY(AltoA4 - 540 + dy).Width(150).ShrinkVertical()
                         .Border(0.5f).Padding(3).Text(i.ObservacionesRemito).FontSize(7);
                 }
             });
