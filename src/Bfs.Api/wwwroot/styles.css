@@ -727,3 +727,6 @@ fieldset.seccion legend {
 .punto:disabled { cursor: default; }
 .sensor.cortado { color: var(--danger); font-weight: 600; }
 .sensor.cortado .led { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+
+/* Configuración en la nube: la manda la portería, se ve pero no se cambia. */
+fieldset.solo-lectura button, fieldset.solo-lectura input[type=file] { opacity: .45; cursor: not-allowed; }

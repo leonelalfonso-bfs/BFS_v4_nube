@@ -88,6 +88,7 @@ public static class AplicadorSync
                     conflictos.Add($"{tipo}: fila ilegible");
                     continue;
                 }
+                if (entrante is Pesada pesadaNueva) NormalizarJson(pesadaNueva);
 
                 var actual = await TiposSync.Consulta(db, tipo).FirstOrDefaultAsync(x => x.Id == entrante.Id);
                 if (actual != null && !EsMasNueva(entrante, actual))
@@ -128,6 +129,32 @@ public static class AplicadorSync
             db.ChangeTracker.Clear();
         }
         return new ResultadoAplicar(aplicados, iguales, conflictos);
+    }
+
+    /// <summary>
+    /// Las columnas JSON de la pesada en PostgreSQL son jsonb y no aceptan texto vacío. En las porterías, las pesadas
+    /// anteriores a la columna de fotos la tienen en "" (así la agregó la migración de SQLite), y sin esto la nube las rechaza.
+    /// </summary>
+    public static void NormalizarJson(Pesada p)
+    {
+        p.DatosExtraJson = JsonOVacio(p.DatosExtraJson, "{}");
+        p.CorreccionesJson = JsonOVacio(p.CorreccionesJson, "[]");
+        p.FotosJson = JsonOVacio(p.FotosJson, "[]");
+        p.PartesJson = JsonOVacio(p.PartesJson, "{}");
+    }
+
+    private static string JsonOVacio(string? valor, string vacio)
+    {
+        if (string.IsNullOrWhiteSpace(valor)) return vacio;
+        try
+        {
+            using var _ = JsonDocument.Parse(valor);
+            return valor;
+        }
+        catch (JsonException)
+        {
+            return vacio;
+        }
     }
 
     public static bool EsMasNueva(EntidadSync entrante, EntidadSync actual) =>

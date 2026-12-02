@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Bfs.Api.Auth;
+using Bfs.Core;
 using Bfs.Core.Entities;
 using Bfs.Core.Licencias;
 using Bfs.Infrastructure.Central;
@@ -18,11 +19,33 @@ public static class SyncNubeEndpoints
     {
         var sa = app.MapGroup("/api/superadmin/tenants/{id:guid}/nodos").RequireAuthorization(Autorizacion.PoliticaSuperadmin);
 
-        sa.MapGet("", async (Guid id, BasesNube bases) =>
+        sa.MapGet("", async (Guid id, BasesNube bases, BfsPaths paths) =>
         {
             await using var central = bases.Central();
             var nodos = await central.Nodos.AsNoTracking().Where(n => n.TenantId == id).OrderBy(n => n.Nombre).ToListAsync();
-            return Results.Ok(nodos.Select(n => new { n.Id, n.Nombre, n.Maquina, n.CreadoEn, n.ActivadoEn, n.UltimaSincronizacion, codigoPendiente = n.CodigoActivacionHash != null && n.CodigoVence > DateTimeOffset.UtcNow }));
+            var codigo = await central.Tenants.Where(t => t.Id == id).Select(t => t.Codigo).FirstOrDefaultAsync();
+            return Results.Ok(nodos.Select(n =>
+            {
+                var ficha = codigo == null ? null : ConfigPorterias.Leer(paths, codigo, n.Id);
+                return new
+                {
+                    n.Id, n.Nombre, n.Maquina, n.CreadoEn, n.ActivadoEn, n.UltimaSincronizacion,
+                    codigoPendiente = n.CodigoActivacionHash != null && n.CodigoVence > DateTimeOffset.UtcNow,
+                    version = ficha?.Config.Version,
+                    tieneFicha = ficha != null
+                };
+            }));
+        });
+
+        // Ficha técnica: la configuración que mandó la portería (sin claves). Solo lectura.
+        sa.MapGet("/{nodoId:guid}/ficha", async (Guid id, Guid nodoId, BasesNube bases, BfsPaths paths) =>
+        {
+            await using var central = bases.Central();
+            var codigo = await central.Tenants.Where(t => t.Id == id).Select(t => t.Codigo).FirstOrDefaultAsync();
+            if (codigo == null || !await central.Nodos.AnyAsync(n => n.Id == nodoId && n.TenantId == id)) return Results.NotFound();
+            return ConfigPorterias.Leer(paths, codigo, nodoId) is { } ficha
+                ? Results.Ok(ficha)
+                : Results.NotFound("Esta portería todavía no mandó su configuración (se manda desde la versión 4.0.25).");
         });
 
         // Crea la portería (o genera un código nuevo si se reinstaló la PC). El código se muestra una sola vez.
@@ -73,7 +96,7 @@ public static class SyncNubeEndpoints
     }
 
     /// <summary>Autenticación de la portería: <c>Authorization: Nodo {nodoId}:{token}</c>.</summary>
-    private static async Task<IResult> Sincronizar(HttpRequest request, PedidoSync pedido, BasesNube bases, OpcionesNube opciones, ILogger<PedidoSync> log)
+    private static async Task<IResult> Sincronizar(HttpRequest request, PedidoSync pedido, BasesNube bases, OpcionesNube opciones, BfsPaths paths, ILogger<PedidoSync> log)
     {
         var auth = request.Headers.Authorization.ToString();
         if (!auth.StartsWith("Nodo ", StringComparison.Ordinal)) return Results.Unauthorized();
@@ -107,6 +130,19 @@ public static class SyncNubeEndpoints
                 .Where(x => x.SyncSeq > minimo).OrderBy(x => x.SyncSeq).Take(SecretosNodo.Lote).ToListAsync();
             cambios[tipo] = filas.Select(f => JsonSerializer.SerializeToElement(f, TiposSync.Clr(tipo), AplicadorSync.Json)).ToList();
             hasta[tipo] = filas.Count > 0 ? Math.Max(desde, filas[^1].SyncSeq) : desde;
+        }
+
+        if (pedido.Configuracion != null)
+        {
+            try
+            {
+                await ConfigPorterias.GuardarAsync(db, paths, tenant.Codigo, nodo.Id, nodo.Nombre, pedido.Configuracion);
+            }
+            catch (Exception ex) when (ex is IOException or DbUpdateException or UnauthorizedAccessException)
+            {
+                // La configuración es un extra: si no se pudo guardar, las pesadas igual quedaron sincronizadas.
+                log.LogWarning(ex, "Sync {Tenant}/{Nodo}: no se pudo guardar la configuración de la portería", tenant.Codigo, nodo.Nombre);
+            }
         }
 
         nodo.UltimaSincronizacion = DateTimeOffset.UtcNow;

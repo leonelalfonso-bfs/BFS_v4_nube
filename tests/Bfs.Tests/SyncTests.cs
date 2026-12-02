@@ -201,6 +201,48 @@ public class SyncTests : IAsyncLifetime
         Assert.Contains("código nuevo", await res.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task La_configuracion_de_la_porteria_sube_sin_claves_y_en_la_nube_es_de_solo_lectura()
+    {
+        using var bfs = await Conectar();
+        await bfs.PutAsJsonAsync("/api/config", new Dictionary<string, string>
+        {
+            [ConfigKeys.TicketTitulo] = "Ticket de la portería",
+            [ConfigKeys.WormsApiKey] = "clave-secreta-worms",
+            [ConfigKeys.Puesto] = "3"
+        });
+        await Json(bfs.PostAsync("/api/nube/sincronizar", null));
+
+        using var sa = await Login(UrlNube, SaEmail, SaClave);
+        var nodo = (await sa.GetFromJsonAsync<JsonElement>($"/api/superadmin/tenants/{_tenant}/nodos"))[0];
+        Assert.True(nodo.GetProperty("tieneFicha").GetBoolean());
+        Assert.False(string.IsNullOrEmpty(nodo.GetProperty("version").GetString()));
+        var ficha = await sa.GetStringAsync($"/api/superadmin/tenants/{_tenant}/nodos/{nodo.GetProperty("id").GetGuid()}/ficha");
+        Assert.Contains("Ticket de la portería", ficha);
+        Assert.Contains("\"puesto\":\"3\"", ficha);
+        Assert.DoesNotContain("clave-secreta-worms", ficha);
+        Assert.DoesNotContain(ConfigKeys.WormsApiKey, ficha);
+
+        // BFS entra al cliente: la configuración es la de la portería y no se puede cambiar desde la nube.
+        var entrar = await Json(sa.PostAsync($"/api/superadmin/tenants/{_tenant}/entrar", null));
+        using var soporte = Cliente(UrlNube);
+        soporte.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", entrar.GetProperty("token").GetString());
+        var config = await soporte.GetFromJsonAsync<Dictionary<string, string>>("/api/config");
+        Assert.Equal("Ticket de la portería", config![ConfigKeys.TicketTitulo]);
+        Assert.Contains("Balanza principal", config[ConfigKeys.ConfigOrigen]);
+        Assert.NotEqual("clave-secreta-worms", config.GetValueOrDefault(ConfigKeys.WormsApiKey));
+        var put = await soporte.PutAsJsonAsync("/api/config", new Dictionary<string, string> { [ConfigKeys.TicketTitulo] = "Otro" });
+        Assert.Equal(HttpStatusCode.Conflict, put.StatusCode);
+
+        // Si no cambió, no se vuelve a mandar; si cambia en la portería, llega en la próxima vuelta.
+        var conexion = JsonDocument.Parse(File.ReadAllText(Path.Combine(_datosNodo.Path, "nube.json"))).RootElement;
+        Assert.False(string.IsNullOrEmpty(conexion.GetProperty("ConfigEnviada").GetString()));
+        await bfs.PutAsJsonAsync("/api/config", new Dictionary<string, string> { [ConfigKeys.TicketTitulo] = "Título nuevo" });
+        await Json(bfs.PostAsync("/api/nube/sincronizar", null));
+        config = await soporte.GetFromJsonAsync<Dictionary<string, string>>("/api/config");
+        Assert.Equal("Título nuevo", config![ConfigKeys.TicketTitulo]);
+    }
+
     private static async Task<Guid> Pesar(HttpClient http, string patente)
     {
         var empresa = (await http.GetFromJsonAsync<JsonElement>("/api/empresas")).EnumerateArray().First(e => e.GetProperty("nombre").GetString() == "Empresa 1").GetProperty("id").GetGuid();
@@ -275,6 +317,25 @@ public class AplicadorSyncTests : IAsyncLifetime
 
         var guardado = await _db.Productos.SingleAsync();
         Assert.Equal(("2", 2L, t0.AddMinutes(5)), (guardado.Codigo, guardado.Version, guardado.ModificadoEn));   // sin re-sellar
+    }
+
+    [Fact]
+    public async Task Una_pesada_con_json_vacio_llega_con_json_valido()
+    {
+        var empresa = new Empresa { Nombre = "BFS" };
+        _db.Empresas.Add(empresa);
+        await _db.SaveChangesAsync();
+        // Como las pesadas viejas de una portería: FotosJson en "" (PostgreSQL lo rechazaba como jsonb).
+        var p = new Pesada
+        {
+            Id = Guid.NewGuid(), EmpresaId = empresa.Id, TicketNumero = "01-000001", EntradaEn = DateTimeOffset.UtcNow,
+            ModificadoEn = DateTimeOffset.UtcNow, Version = 1, FotosJson = "", DatosExtraJson = " ", PartesJson = "{roto"
+        };
+        var r = await AplicadorSync.AplicarAsync(_db, TiposSync.Pesadas, [JsonSerializer.SerializeToElement(p, AplicadorSync.Json)], esNube: true);
+
+        Assert.Empty(r.Conflictos);
+        var g = await _db.Pesadas.IgnoreQueryFilters().SingleAsync(x => x.Id == p.Id);
+        Assert.Equal(("[]", "{}", "{}", "[]"), (g.FotosJson, g.DatosExtraJson, g.PartesJson, g.CorreccionesJson));
     }
 
     [Fact]

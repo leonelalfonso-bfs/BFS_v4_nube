@@ -38,6 +38,14 @@ public class DocumentosService
         var p = await _db.Pesadas.AsNoTracking().FirstOrDefaultAsync(x => x.Id == pesadaId);
         if (p == null) return null;
         var c = await _config.GlobalAsync();
+        // En la nube, el ticket sale con la configuración de la portería que hizo la pesada (si tiene varias, cada una la suya).
+        byte[]? logoPorteria = null;
+        var porteria = _tenant.Codigo is { } codigo ? Nube.ConfigPorterias.DeLaPesada(_paths, codigo, p) : null;
+        if (porteria != null)
+        {
+            foreach (var (k, v) in porteria.Config.Valores) c[k] = v;
+            logoPorteria = await Nube.ConfigPorterias.LogoAsync(_paths, _tenant.Codigo!, porteria);
+        }
         var e = await _db.Empresas.AsNoTracking().FirstOrDefaultAsync(x => x.Id == p.EmpresaId);
 
         var clienteCuit = p.ClienteId.HasValue
@@ -77,7 +85,7 @@ public class DocumentosService
             new EmpresaTicket(e?.Nombre ?? c.GetValueOrDefault(ConfigKeys.ClienteNombre, ""), e?.Cuit, e?.Direccion, e?.Localidad, e?.Provincia, e?.Telefono, e?.Email),
             c.GetValueOrDefault(ConfigKeys.TicketTitulo, "Comprobante de pesaje"),
             c.GetValueOrDefault(ConfigKeys.TicketPie),
-            await Logo(c.GetValueOrDefault(ConfigKeys.LogoFile)),
+            porteria != null ? logoPorteria : await Logo(c.GetValueOrDefault(ConfigKeys.LogoFile)),
             _options.HoraLocal(p.EntradaEn),
             p.SalidaEn.HasValue ? _options.HoraLocal(p.SalidaEn.Value) : null,
             clienteCuit,

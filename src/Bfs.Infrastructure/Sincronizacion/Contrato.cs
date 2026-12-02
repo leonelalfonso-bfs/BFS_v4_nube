@@ -7,7 +7,29 @@ namespace Bfs.Infrastructure.Sincronizacion;
 /// <summary>Lo que manda la portería en cada sincronización.</summary>
 /// <param name="Cambios">Por tipo, las filas que cambiaron en la portería desde el último envío.</param>
 /// <param name="Desde">Por tipo, hasta qué secuencia de la nube ya recibió.</param>
-public record PedidoSync(string Maquina, Dictionary<string, List<JsonElement>> Cambios, Dictionary<string, long> Desde);
+/// <param name="Configuracion">La configuración de la portería, solo cuando cambió (las porterías anteriores a 4.0.25 no la mandan).</param>
+public record PedidoSync(string Maquina, Dictionary<string, List<JsonElement>> Cambios, Dictionary<string, long> Desde,
+    ConfigPorteria? Configuracion = null);
+
+/// <summary>
+/// La configuración de una portería, tal como está en la PC, sin claves. En la nube es de solo lectura: con ella salen
+/// los tickets igual que en la portería, y BFS ve la ficha técnica (balanzas, puertos, versión) sin entrar a la PC.
+/// </summary>
+/// <param name="NodoLocal">El id de la portería que queda grabado en sus pesadas (<c>OrigenNodoId</c>).</param>
+public record ConfigPorteria(Guid NodoLocal, string Version, string Edicion, Dictionary<string, string> Valores,
+    List<BalanzaFicha> Balanzas, string? LogoNombre = null, string? LogoBase64 = null)
+{
+    /// <summary>Claves, contraseñas y tokens no salen de la PC (la automatización lleva las claves de las cámaras).</summary>
+    public static bool EsSecreta(string clave)
+    {
+        var k = clave.ToLowerInvariant();
+        return k is "automatizacion_json" || k.Contains("clave") || k.Contains("password") || k.Contains("api_key")
+            || k.Contains("apikey") || k.Contains("token") || k.Contains("secret") || k.Contains("hash") || k.Contains("pass");
+    }
+}
+
+public record BalanzaFicha(string Nombre, string Modo, string Puerto, string? Modelo, int Baudios, int DataBits, string Paridad,
+    int StopBits, string Protocolo, bool Activa);
 
 /// <param name="Licencia">Licencia renovada por 15 días (null si la nube no tiene clave de licencias configurada).</param>
 public record RespuestaSync(

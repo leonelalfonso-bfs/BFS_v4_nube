@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Bfs.Api.Licencias;
 using Bfs.Core;
@@ -27,6 +29,9 @@ public class ConexionNube
     public DateTimeOffset? UltimaSincronizacion { get; set; }
     public string? UltimoError { get; set; }
     public List<string> Conflictos { get; set; } = [];
+
+    /// <summary>Huella de la última configuración que recibió la nube: se vuelve a mandar solo si cambió.</summary>
+    public string? ConfigEnviada { get; set; }
 }
 
 public record EstadoSync(bool Conectado, string? Url, string? Tenant, DateTimeOffset? UltimaSincronizacion, string? UltimoError, int Pendientes, IReadOnlyList<string> Conflictos);
@@ -85,6 +90,39 @@ public sealed class SincronizadorNodo(IServiceScopeFactory scopes, BfsPaths path
 
     public void Desvincular() => Guardar(null);
 
+    /// <summary>Lo que la nube necesita para el ticket y la ficha técnica: la configuración sin claves, las balanzas y el logo.</summary>
+    private async Task<ConfigPorteria> ConfigLocalAsync(IServiceProvider sp, BfsDbContext db, CancellationToken ct)
+    {
+        var valores = (await db.Configuraciones.AsNoTracking().Where(x => x.EmpresaId == null).ToListAsync(ct))
+            .Where(x => !ConfigPorteria.EsSecreta(x.Clave))
+            .OrderBy(x => x.Clave, StringComparer.Ordinal)
+            .ToDictionary(x => x.Clave, x => x.Valor);
+        var balanzas = (await db.Balanzas.AsNoTracking().Where(b => !b.Eliminado).OrderBy(b => b.Orden).ToListAsync(ct))
+            .Select(b => new BalanzaFicha(b.Nombre, b.Modo, b.Puerto, b.Modelo, b.Baudios, b.DataBits, b.Paridad, b.StopBits, b.Protocolo, b.Activa))
+            .ToList();
+
+        string? logoNombre = null, logo = null;
+        if (valores.GetValueOrDefault(ConfigKeys.LogoFile) is { Length: > 0 } archivo)
+        {
+            var ruta = Path.Combine(paths.Branding, Path.GetFileName(archivo));
+            if (File.Exists(ruta) && new FileInfo(ruta).Length <= MaxLogo)
+            {
+                logoNombre = Path.GetFileName(archivo);
+                logo = Convert.ToBase64String(await File.ReadAllBytesAsync(ruta, ct));
+            }
+        }
+
+        var options = sp.GetRequiredService<BfsOptions>();
+        var version = typeof(SincronizadorNodo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "4.0";
+        return new ConfigPorteria(paths.NodoId(), version, options.Edicion.ToString(), valores, balanzas, logoNombre, logo);
+    }
+
+    /// <summary>El logo viaja dentro de la sincronización: uno más grande queda solo en la PC.</summary>
+    public const int MaxLogo = 1024 * 1024;
+
+    private static string Huella(ConfigPorteria config) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(config, AplicadorSync.Json)));
+
     public async Task<EstadoSync> EstadoAsync()
     {
         var c = Conexion();
@@ -125,9 +163,13 @@ public sealed class SincronizadorNodo(IServiceScopeFactory scopes, BfsPaths path
                 enviadoHasta[tipo] = filas[^1].ModificadoEn;
             }
 
+            var config = await ConfigLocalAsync(scope.ServiceProvider, db, ct);
+            var huella = Huella(config);
+
             using var cliente = Cliente(c.Url);
             cliente.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Nodo", $"{c.NodoId}:{c.Token}");
-            var res = await cliente.PostAsJsonAsync("/api/sync", new PedidoSync(licencias.Estado().Maquina, cambios, c.Recibido), AplicadorSync.Json, ct);
+            var pedido = new PedidoSync(licencias.Estado().Maquina, cambios, c.Recibido, huella == c.ConfigEnviada ? null : config);
+            var res = await cliente.PostAsJsonAsync("/api/sync", pedido, AplicadorSync.Json, ct);
             if (!res.IsSuccessStatusCode)
             {
                 var detalle = (await res.Content.ReadAsStringAsync(ct)).Trim('"');
@@ -160,6 +202,7 @@ public sealed class SincronizadorNodo(IServiceScopeFactory scopes, BfsPaths path
                 var tope = hasta < inicio ? hasta : inicio;
                 if (!c.Enviado.TryGetValue(tipo, out var actual) || tope > actual) c.Enviado[tipo] = tope;
             }
+            c.ConfigEnviada = huella;
             c.Recibido = r.Hasta;
             c.Tenant = r.Tenant;
             c.UltimaSincronizacion = DateTimeOffset.UtcNow;

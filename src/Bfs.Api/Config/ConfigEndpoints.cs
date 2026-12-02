@@ -19,6 +19,10 @@ public static class ConfigEndpoints
 
         api.MapPut("/config", async (Dictionary<string, string> body, ConfigService config) =>
         {
+            // En la nube, una vez que la portería mandó su configuración, se cambia allá: acá se pisaría en la próxima sincronización.
+            if (!string.IsNullOrEmpty(await config.ValorAsync(ConfigKeys.ConfigOrigen)))
+                return Results.Conflict("La configuración se cambia en la portería y llega sola a la nube.");
+            body.Remove(ConfigKeys.ConfigOrigen);
             await config.GuardarAsync(body);
             return Results.NoContent();
         }).RequireAuthorization(Permisos.ConfigBfs);
