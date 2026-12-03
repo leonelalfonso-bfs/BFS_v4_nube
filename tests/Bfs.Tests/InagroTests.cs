@@ -132,7 +132,8 @@ public class InagroTests
         Assert.Equal(4, empresas.Count);
         Assert.Equal("1", empresas.Single(e => e.GetProperty("id").GetGuid() == TestApi.Empresa1).GetProperty("codigoSociedad").GetString());
         var noVincula = empresas.Single(e => e.GetProperty("codigoSociedad").GetString() == Inagro.SociedadNoVincula).GetProperty("id").GetGuid();
-        var srl = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var sa = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        Assert.Equal(Inagro.SociedadSa, empresas.Single(e => e.GetProperty("id").GetGuid() == sa).GetProperty("codigoSociedad").GetString());
 
         // Catálogos de INAGRO y datos para el remito.
         (await vendor.PostAsJsonAsync("/api/catalogos/tanques", new { nombre = "TK 12" })).EnsureSuccessStatusCode();
@@ -174,7 +175,7 @@ public class InagroTests
         Assert.Equal("PARQUE LELOIR", i1.GetProperty("transporteLocalidad").GetString());
 
         // Otra sociedad sigue la misma numeración. Ventas = egreso y sin peso de origen.
-        var r2 = await admin.PostAsJsonAsync("/api/pesadas/entrada", Entrada(srl, new { movimiento = 2, pesoOrigen = 999 }));
+        var r2 = await admin.PostAsJsonAsync("/api/pesadas/entrada", Entrada(sa, new { movimiento = 2, pesoOrigen = 999 }));
         var p2 = await r2.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("01-000002", p2.GetProperty("ticketNumero").GetString());
         Assert.Equal("EGRESO", p2.GetProperty("tipo").GetString());
@@ -264,6 +265,87 @@ public class InagroTests
 
         var malCorr = await admin.PostAsJsonAsync($"/api/pesadas/{id1}/corregir", new { motivo = "x", datos = new Dictionary<string, string?> { ["inagro.movimiento"] = "7" } });
         Assert.Equal(HttpStatusCode.BadRequest, malCorr.StatusCode);
+
+        // La pesada se pasa a otra sociedad (queda en el historial) y se reenvía a Centum con el código nuevo.
+        var aSa = await admin.PostAsJsonAsync($"/api/pesadas/{id1}/corregir", new
+        {
+            motivo = "Era de la S.A.", datos = new Dictionary<string, string?> { ["empresaId"] = sa.ToString() }
+        });
+        Assert.True(aSa.IsSuccessStatusCode, await aSa.Content.ReadAsStringAsync());
+        var corregida = await aSa.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(sa, corregida.GetProperty("empresaId").GetGuid());
+        Assert.Contains("Inagro S.A.", corregida.GetProperty("correccionesJson").GetString());
+        Assert.True((await admin.PostAsync($"/api/pesadas/{id1}/centum", null)).IsSuccessStatusCode);
+        Assert.Contains(LeerOutbox(api.DataPath), o => o.Destino == CentumDestino.Destino && o.Ticket == "01-000001"
+            && JsonDocument.Parse(o.Payload).RootElement.GetProperty("tipo_sociedad_id").GetInt32() == 2);
+        var aOtra = await admin.PostAsJsonAsync($"/api/pesadas/{id1}/corregir", new { motivo = "x", datos = new Dictionary<string, string?> { ["empresaId"] = Guid.NewGuid().ToString() } });
+        Assert.Equal(HttpStatusCode.BadRequest, aOtra.StatusCode);
+    }
+
+    [Fact]
+    public void Codigos_de_sociedad_de_Centum()
+    {
+        // Lo que eligió el operador en el desplegable de la 3.x → código de Centum (1 S.R.L., 2 S.A., 3 No vincula, 4 Otros).
+        Assert.Equal("2", Inagro.CodigoDesde3x(1));
+        Assert.Equal("1", Inagro.CodigoDesde3x(2));
+        Assert.Equal("4", Inagro.CodigoDesde3x(3));
+        Assert.Equal("3", Inagro.CodigoDesde3x(4));
+        Assert.Null(Inagro.CodigoDesde3x(null));
+
+        Assert.Equal("1", Inagro.CodigoPorNombre("INAGRO SRL"));
+        Assert.Equal("1", Inagro.CodigoPorNombre("Inagro S.R.L."));
+        Assert.Equal("2", Inagro.CodigoPorNombre("Inagro S.A"));
+        Assert.Equal("3", Inagro.CodigoPorNombre("No Vincula Centum"));
+        Assert.Equal("4", Inagro.CodigoPorNombre("Otros"));
+        Assert.Null(Inagro.CodigoPorNombre("Planta Campana"));
+        Assert.False(Inagro.SociedadEnvia("3"));
+        Assert.True(Inagro.SociedadEnvia("4"));
+    }
+
+    [Fact]
+    public async Task Las_empresas_existentes_pasan_a_los_codigos_de_Centum_una_sola_vez()
+    {
+        using var tmp = new TempDir();
+        var o = new DbContextOptionsBuilder<BfsDbContext>();
+        BfsDatabase.Configurar(o, ModoDespliegue.Nodo, BfsDatabase.SqliteConnectionString(tmp.File("bfs.db")));
+        o.AddInterceptors(new SyncStampInterceptor(NodoInfo.Ninguno));
+        await using var db = new BfsDbContext(o.Options);
+        await db.Database.MigrateAsync();
+        // Como quedaron en INAGRO con la 4.0.35.
+        foreach (var (nombre, codigo) in new[] { ("INAGRO SRL", "1"), ("Inagro S.A", "2"), ("Otros", "3"), ("No Vincula Centum", "4"), ("Planta", "9") })
+        {
+            db.Empresas.Add(new Empresa { Id = Guid.NewGuid(), Nombre = nombre, CodigoSociedad = codigo });
+        }
+        await db.SaveChangesAsync();
+
+        Assert.Equal(2, await DbInitializer.CorregirSociedadesInagroAsync(db));
+        var codigos = await db.Empresas.ToDictionaryAsync(e => e.Nombre, e => e.CodigoSociedad);
+        Assert.Equal("1", codigos["INAGRO SRL"]);
+        Assert.Equal("2", codigos["Inagro S.A"]);
+        Assert.Equal("4", codigos["Otros"]);
+        Assert.Equal("3", codigos["No Vincula Centum"]);
+        Assert.Equal("9", codigos["Planta"]);
+
+        // Si después alguien cambia un código a mano, no se vuelve a tocar.
+        var otros = await db.Empresas.SingleAsync(e => e.Nombre == "Otros");
+        otros.CodigoSociedad = "5";
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await DbInitializer.CorregirSociedadesInagroAsync(db));
+        Assert.Equal("5", (await db.Empresas.SingleAsync(e => e.Nombre == "Otros")).CodigoSociedad);
+    }
+
+    [Fact]
+    public async Task Fuera_de_INAGRO_la_empresa_de_un_ticket_no_se_corrige()
+    {
+        await using var api = await TestApi.Iniciar();
+        using var admin = await api.LoginAdmin();
+        var r = await admin.PostAsJsonAsync("/api/pesadas/entrada", new { empresaId = TestApi.Empresa1, patenteChasis = "AB123CD", pesoEntrada = 30000 });
+        var id = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var corr = await admin.PostAsJsonAsync($"/api/pesadas/{id}/corregir", new
+        {
+            motivo = "x", datos = new Dictionary<string, string?> { ["empresaId"] = "22222222-2222-2222-2222-222222222222" }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, corr.StatusCode);
     }
 
     [Fact]
@@ -327,9 +409,11 @@ public class InagroTests
         Assert.Equal("Colectora A012", (await db.Clientes.SingleAsync(c => c.RazonSocial == "PATAGONIA")).Direccion);
         Assert.Equal("2: Campana", (await db.Configuraciones.SingleAsync(c => c.Clave == ConfigKeys.InagroPlanta)).Valor);
 
+        // Cada una en la sociedad que eligió el operador: en la 3.x "2" era Inagro S.R.L. (en Centum, la 1).
         var pesadas = await db.Pesadas.ToDictionaryAsync(p => p.TicketNumero);
         var compra = pesadas["8352"];
-        Assert.Equal(Guid.Parse("22222222-2222-2222-2222-222222222222"), compra.EmpresaId);
+        Assert.Equal(TestApi.Empresa1, compra.EmpresaId);
+        Assert.Equal("Inagro S.R.L.", (await db.Empresas.SingleAsync(e => e.Id == TestApi.Empresa1)).Nombre);
         Assert.Equal(MovimientosInagro.Compras, compra.Inagro!.Movimiento);
         Assert.Equal(28460, compra.Inagro.PesoOrigen);
         Assert.Equal("TK 12", compra.Inagro.Tanque);
@@ -342,6 +426,7 @@ public class InagroTests
 
         var venta = pesadas["8353"];
         Assert.Equal("EGRESO", venta.Tipo);
+        Assert.Equal(Guid.Parse("22222222-2222-2222-2222-222222222222"), venta.EmpresaId);
         Assert.Null(venta.Inagro!.PesoOrigen);
         var noVincula = await db.Empresas.SingleAsync(e => e.CodigoSociedad == Inagro.SociedadNoVincula);
         Assert.Equal(noVincula.Id, pesadas["8354"].EmpresaId);
@@ -351,6 +436,18 @@ public class InagroTests
         Assert.Equal(8355, contador.Proximo);
         Assert.Equal("true", (await db.Configuraciones.SingleAsync(c => c.Clave == ConfigKeys.TicketSoloNumero)).Valor);
         Assert.Equal(Inagro.WebhookCentumPorDefecto, (await db.Configuraciones.SingleAsync(c => c.Clave == ConfigKeys.CentumEndpoint)).Valor);
+
+        // Importada con la versión anterior (en la sociedad equivocada): al volver a importar se reubica y no se duplica.
+        var mal = await db.Pesadas.SingleAsync(p => p.TicketNumero == "8352");
+        mal.EmpresaId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var otra = await new Importador3x(db, new PasswordHasher<Usuario>(), "America/Argentina/Buenos_Aires", tmp.File("branding"))
+            .ImportarAsync(vieja, TestApi.Empresa1);
+        Assert.Equal(new ConteoImportacion(0, 3), otra.Conteos["Pesadas"]);
+        Assert.Contains(otra.Avisos, a => a.StartsWith("1 pesadas ya importadas"));
+        db.ChangeTracker.Clear();
+        Assert.Equal(TestApi.Empresa1, (await db.Pesadas.SingleAsync(p => p.TicketNumero == "8352")).EmpresaId);
     }
 
     private static void CrearBaseInagro(string archivo)

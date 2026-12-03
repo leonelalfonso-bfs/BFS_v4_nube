@@ -187,6 +187,28 @@ public static class DbInitializer
         });
     }
 
+    /// <summary>
+    /// INAGRO, una sola vez: hasta la 4.0.35 los códigos de sociedad seguían la numeración del desplegable de la 3.x
+    /// (3 Otros, 4 No vincula), pero Centum usa 1 S.R.L., 2 S.A., 3 No vincula, 4 Otros. Pone a cada empresa el código
+    /// que corresponde a su nombre; las que no se reconocen por el nombre quedan como están.
+    /// </summary>
+    public static async Task<int> CorregirSociedadesInagroAsync(BfsDbContext db)
+    {
+        if (await db.Configuraciones.AnyAsync(c => c.Clave == ConfigKeys.InagroSociedadesCentum && c.EmpresaId == null)) return 0;
+        var cambiadas = 0;
+        foreach (var e in await db.Empresas.ToListAsync())
+        {
+            if (Inagro.CodigoPorNombre(e.Nombre) is { } codigo && e.CodigoSociedad?.Trim() != codigo)
+            {
+                e.CodigoSociedad = codigo;
+                cambiadas++;
+            }
+        }
+        db.Configuraciones.Add(new Configuracion { Id = Guid.NewGuid(), Clave = ConfigKeys.InagroSociedadesCentum, Valor = "true", EmpresaId = null });
+        await db.SaveChangesAsync();
+        return cambiadas;
+    }
+
     private static async Task EnsureConfig(BfsDbContext db, string clave, string valor)
     {
         var exists = await db.Configuraciones.AnyAsync(c => c.Clave == clave && c.EmpresaId == null);

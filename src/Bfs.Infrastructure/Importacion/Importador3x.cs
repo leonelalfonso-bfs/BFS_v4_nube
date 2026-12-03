@@ -114,7 +114,10 @@ public class Importador3x
         if (f == null) return;
 
         var razon = Str(f, "razon_social");
-        if (razon != null && !await _db.Empresas.AnyAsync(e => e.Id != empresa.Id && e.Nombre.ToLower() == razon.ToLower()))
+        // INAGRO: las empresas son las sociedades de Centum y se llaman por la sociedad; la razón social de la 3.x
+        // es una sola para todas, así que no se la pone a ninguna (le cambiaba el nombre a "Inagro S.A.").
+        if (razon != null && string.IsNullOrWhiteSpace(empresa.CodigoSociedad)
+            && !await _db.Empresas.AnyAsync(e => e.Id != empresa.Id && e.Nombre.ToLower() == razon.ToLower()))
         {
             empresa.Nombre = razon;
         }
@@ -127,7 +130,7 @@ public class Importador3x
 
         var config = new Dictionary<string, string>
         {
-            [ConfigKeys.ClienteNombre] = empresa.Nombre,
+            [ConfigKeys.ClienteNombre] = razon ?? empresa.Nombre,
             [ConfigKeys.TaraConocida] = Bool(f, "enable_tara_conocida") ? "true" : "false",
             [ConfigKeys.IngresoManual] = Tiene(f, "enable_ingreso_manual") && !Bool(f, "enable_ingreso_manual") ? "false" : "true",
             [ConfigKeys.Termica] = Bool(f, "enable_thermal_printer") ? "true" : "false"
@@ -330,13 +333,19 @@ public class Importador3x
     private async Task Pesadas(SqliteConnection conn, Empresa empresa, Dictionary<string, Guid> clientes)
     {
         // Ya importada = mismo ticket y misma fecha de entrada, en cualquier empresa (el nombre de la empresa cambia al importar).
-        var existentes = (await _db.Pesadas.IgnoreQueryFilters().Select(p => new { p.TicketNumero, p.EntradaEn }).ToListAsync())
-            .Select(x => (x.TicketNumero, x.EntradaEn.UtcTicks)).ToHashSet();
+        var existentes = new Dictionary<(string, long), (Guid Id, Guid EmpresaId)>();
+        foreach (var x in await _db.Pesadas.IgnoreQueryFilters().Select(p => new { p.Id, p.TicketNumero, p.EntradaEn, p.EmpresaId }).ToListAsync())
+        {
+            existentes.TryAdd((x.TicketNumero, x.EntradaEn.UtcTicks), (x.Id, x.EmpresaId));
+        }
         int importadas = 0, omitidas = 0, conFotos = 0, sinFecha = 0, maximo = 0;
 
-        // INAGRO: cada pesada va a la empresa de su sociedad de Centum (tipo_sociedad_id), si hay una con ese código.
+        // INAGRO: cada pesada va a la empresa de la sociedad que eligió el operador en la 3.x (tipo_sociedad_id,
+        // pasado a la numeración de Centum), si hay una con ese código.
         var sociedades = (await _db.Empresas.Where(e => e.CodigoSociedad != null).ToListAsync())
             .GroupBy(e => e.CodigoSociedad!.Trim()).ToDictionary(g => g.Key, g => g.First());
+        // Las ya importadas que estaban en otra sociedad (importaciones anteriores a la 4.0.36): se mueven.
+        var aMover = new Dictionary<Guid, Guid>();
         var usadas = new HashSet<Empresa> { empresa };
         var conInagro = false;
         var soloNumeros = true;
@@ -351,17 +360,19 @@ public class Importador3x
                 sinFecha++;
                 entrada = DateTimeOffset.UnixEpoch;
             }
-            if (!existentes.Add((ticket, entrada.Value.UtcTicks)))
+            var inagro = Inagro(f);
+            var destino = inagro != null && Bfs.Core.Inagro.CodigoDesde3x(Int(f, "tipo_sociedad_id")) is { } soc
+                && sociedades.TryGetValue(soc, out var deSociedad)
+                ? deSociedad
+                : empresa;
+            if (existentes.TryGetValue((ticket, entrada.Value.UtcTicks), out var ya))
             {
+                if (inagro != null && destino.Id != ya.EmpresaId && ya.Id != Guid.Empty) aMover[ya.Id] = destino.Id;
                 omitidas++;
                 continue;
             }
             var pendiente = (Int(f, "salida_pendiente") ?? 0) == 1;
             var tipo = Str(f, "tipo_operacion");
-            var inagro = Inagro(f);
-            var destino = inagro != null && Int(f, "tipo_sociedad_id")?.ToString() is { } soc && sociedades.TryGetValue(soc, out var deSociedad)
-                ? deSociedad
-                : empresa;
             usadas.Add(destino);
             conInagro |= inagro != null;
             var p = new Pesada
@@ -432,12 +443,27 @@ public class Importador3x
             if (new[] { "foto_entrada", "foto_salida", "foto_entrada2", "foto_salida2" }.Any(c => Str(f, c) != null)) conFotos++;
             if (int.TryParse(ticket, out var numero)) maximo = Math.Max(maximo, numero);
 
+            existentes[(ticket, entrada.Value.UtcTicks)] = (Guid.Empty, p.EmpresaId);
             _db.Pesadas.Add(p);
             importadas++;
             if (importadas % 500 == 0) await _db.SaveChangesAsync();
         }
         await _db.SaveChangesAsync();
         Contar("Pesadas", importadas, omitidas);
+
+        foreach (var tanda in aMover.Keys.Chunk(500))
+        {
+            foreach (var mover in await _db.Pesadas.IgnoreQueryFilters().Where(x => tanda.Contains(x.Id)).ToListAsync())
+            {
+                mover.EmpresaId = aMover[mover.Id];
+            }
+            await _db.SaveChangesAsync();
+        }
+        if (aMover.Count > 0)
+        {
+            _avisos.Add($"{aMover.Count} pesadas ya importadas estaban en otra sociedad: se pasaron a la que eligió el operador en la 3.x. "
+                + "Si alguna ya se había enviado a Centum, corregila y reenviala desde Reportes → Corregir.");
+        }
 
         // Los tickets nuevos siguen después del último de la 3.x (puesto 1: 01-000038 si el último era el 37).
         if (maximo > 0)

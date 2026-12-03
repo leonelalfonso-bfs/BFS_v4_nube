@@ -105,6 +105,8 @@ public static class ConfigKeys
     public const string InagroAnalisisObligatorio = "inagro_analisis_obligatorio";
 
     /// <summary>Corrimiento del remito preimpreso en mm (positivo = a la derecha / hacia abajo), por si la impresora lo tira corrido.</summary>
+    /// <summary>Marca de que las empresas ya tienen los códigos de sociedad de Centum (1 S.R.L., 2 S.A., 3 No vincula, 4 Otros).</summary>
+    public const string InagroSociedadesCentum = "inagro_sociedades_centum";
     public const string InagroRemitoAjusteX = "inagro_remito_ajuste_x";
     public const string InagroRemitoAjusteY = "inagro_remito_ajuste_y";
 

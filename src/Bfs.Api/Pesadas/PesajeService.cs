@@ -335,6 +335,9 @@ public class PesajeService
     }
 
     /// <summary>Campos que se pueden corregir: clave (como en el formulario), nombre para el historial, lectura y escritura.</summary>
+    /// <summary>Clave de <see cref="CorreccionRequest.Datos"/> para pasar la pesada a otra empresa (solo INAGRO).</summary>
+    public const string CorreccionEmpresa = "empresaId";
+
     private static readonly (string Clave, string Nombre, Func<Pesada, string?> Leer, Action<Pesada, string?> Escribir)[] Corregibles =
     [
         ("tipo", "Tipo", p => p.Tipo, (p, v) => p.Tipo = v!),
@@ -397,6 +400,19 @@ public class PesajeService
         var cambios = new List<CambioCampo>();
         foreach (var (clave, valor) in req.Datos ?? [])
         {
+            if (clave == CorreccionEmpresa)
+            {
+                // Solo INAGRO: las empresas son sociedades de Centum y comparten la numeración de tickets,
+                // así que pasar una pesada a otra no repite números.
+                if (_edicion != Edicion.Inagro) return ResultadoPesaje.Invalida("La empresa de un ticket no se puede corregir");
+                if (!Guid.TryParse(valor, out var nuevaId)) return ResultadoPesaje.Invalida("Elegí la empresa");
+                if (nuevaId == pesada.EmpresaId) continue;
+                var empresas = await _db.Empresas.Where(e => e.Id == nuevaId || e.Id == pesada.EmpresaId).ToDictionaryAsync(e => e.Id, e => e.Nombre);
+                if (!empresas.TryGetValue(nuevaId, out var nuevaNombre)) return ResultadoPesaje.Invalida("Empresa inexistente");
+                cambios.Add(new CambioCampo("Empresa", empresas.GetValueOrDefault(pesada.EmpresaId), nuevaNombre));
+                pesada.EmpresaId = nuevaId;
+                continue;
+            }
             var campo = Corregibles.FirstOrDefault(c => c.Clave == clave);
             if (campo.Clave == null) return ResultadoPesaje.Invalida($"El campo {clave} no se puede corregir");
             if (clave.StartsWith("aduana.", StringComparison.Ordinal) && pesada.Aduana == null)

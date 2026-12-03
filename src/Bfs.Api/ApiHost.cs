@@ -113,6 +113,7 @@ public static class ApiHost
             var db = scope.ServiceProvider.GetRequiredService<BfsDbContext>();
             DbInitializer.SeedAsync(db, datosDePrueba: true, empresas: options.Edicion == Edicion.Estandar ? 1 : 2,
                 sociedades: options.Edicion == Edicion.Inagro ? Inagro.SociedadesIniciales : null).GetAwaiter().GetResult();
+            if (options.Edicion == Edicion.Inagro) DbInitializer.CorregirSociedadesInagroAsync(db).GetAwaiter().GetResult();
             BalanzaEndpoints.AplicarAsync(db, app.Services.GetRequiredService<IBalanzas>()).GetAwaiter().GetResult();
         }
 

@@ -210,9 +210,14 @@ function selectorEmpresa(fijaId) {
   const activas = state.empresas.filter(e => e.activa !== false || e.id === fijaId);
   const actual = fijaId || empresaEnCurso();
   if (activas.length === 1) return `<strong>${esc(activas[0].nombre)}</strong>`;
-  return `<div class="empresa-switch">${activas.map((e, i) => fijaId && e.id !== fijaId ? "" :
-    `<button type="button" class="empresa-btn ${e.id === actual ? "active" : ""}" data-id="${e.id}" ${fijaId ? "disabled" : `onclick="elegirEmpresa('${e.id}')"`}
-      title="Empresa ${i + 1}">${i + 1}. ${esc(e.nombre)}</button>`).join("")}</div>`;
+  // INAGRO: ordenadas y numeradas por el código de sociedad de Centum (1 S.R.L., 2 S.A., ...), no por la posición.
+  const lista = esInagro() ? [...activas].sort((a, b) => (a.codigoSociedad || "9").localeCompare(b.codigoSociedad || "9")) : activas;
+  return `<div class="empresa-switch">${lista.map((e, i) => {
+    if (fijaId && e.id !== fijaId) return "";
+    const num = esInagro() ? (e.codigoSociedad || "") : String(i + 1);
+    return `<button type="button" class="empresa-btn ${e.id === actual ? "active" : ""}" data-id="${e.id}" ${fijaId ? "disabled" : `onclick="elegirEmpresa('${e.id}')"`}
+      title="${esInagro() ? "Sociedad de Centum " + esc(num) : "Empresa " + num}">${num ? esc(num) + ". " : ""}${esc(e.nombre)}</button>`;
+  }).join("")}</div>`;
 }
 
 function bfsLogo(extraClass = "brand-logo") {
@@ -1818,8 +1823,8 @@ async function renderPlanta() {
         ${campoEmp(e, "provincia", "Provincia")}
         ${campoEmp(e, "telefono", "Teléfono")}
         ${campoEmp(e, "email", "Email")}
-        ${esInagro() ? `<div><label>Sociedad Centum (1 S.A., 2 S.R.L., 3 Otros, 4 No vincula)</label>
-          <input id="em_codigoSociedad_${e.id}" value="${esc(e.codigoSociedad ?? "")}" placeholder="Vacío o 4 = no se envía a Centum" /></div>` : ""}
+        ${esInagro() ? `<div><label>Sociedad Centum (1 S.R.L., 2 S.A., 3 No vincula, 4 Otros)</label>
+          <input id="em_codigoSociedad_${e.id}" value="${esc(e.codigoSociedad ?? "")}" placeholder="Vacío o 3 = no se envía a Centum" /></div>` : ""}
       </div>
       <div class="btn-row"><button class="btn-primary" onclick="guardarEmpresa('${e.id}')">Guardar empresa</button></div>
     </div>`).join("")}
@@ -2528,7 +2533,7 @@ function renderConfigApi() {
     ${esInagro() ? `
     <div class="card">
       <h3 style="margin-top:0">Centum</h3>
-      <p>Cada pesada cerrada se manda una vez, con el formato de la 3.x. No se envían las empresas sin sociedad o con sociedad 4 (No vincula); la sociedad se carga en Planta.</p>
+      <p>Cada pesada cerrada se manda una vez, con el formato de la 3.x. No se envían las empresas sin sociedad o con sociedad 3 (No vincula); la sociedad se carga en Planta.</p>
       <div class="grid2">
         <div><label>Envío a Centum</label>${yesNo("c_centum", c.centum_enabled)}</div>
         <div style="grid-column:1/-1"><label>Webhook</label><input id="c_centum_ep" value="${esc(c.centum_endpoint || "")}" placeholder="https://automate.gauchocode.com/webhook/..." /></div>
@@ -2580,7 +2585,7 @@ async function verJsonCentum(id) {
   try { v = await api(`/api/centum/prueba/${id}`); } catch (e) { el.innerHTML = `<p class="error">${esc(limpiarError(e))}</p>`; return; }
   state.centumPrueba = v;
   const fecha = d => new Date(d).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
-  const sociedad = { 1: "1 · Inagro S.A.", 2: "2 · Inagro S.R.L.", 3: "3 · Otros", 4: "4 · No vincula Centum" }[v.sociedad] || (v.sociedad || "sin sociedad");
+  const sociedad = { 1: "1 · Inagro S.R.L.", 2: "2 · Inagro S.A.", 3: "3 · No vincula Centum", 4: "4 · Otros" }[v.sociedad] || (v.sociedad || "sin sociedad");
   el.innerHTML = `
     <div class="status-box" style="margin:12px 0">
       <span>Ticket ${esc(v.ticket)} · sociedad ${esc(sociedad)}</span>
@@ -2998,7 +3003,7 @@ async function renderReportes() {
     </div>`;
 }
 
-/** Campos que se pueden corregir (los pesos, fechas, empresa y número de ticket nunca). */
+/** Campos que se pueden corregir (los pesos, fechas y número de ticket nunca; la empresa solo en INAGRO, aparte). */
 const CORREGIBLES = [
   ["patenteChasis", "Patente chasis", p => p.patenteChasis],
   ["patenteAcoplado", "Patente acoplado", p => p.patenteAcoplado],
@@ -3069,7 +3074,10 @@ async function corregirPesada(id) {
     <div class="page-head"><div><h2>Corregir ticket ${esc(p.ticketNumero)}</h2>
       <p>${esc(empresaName(p.empresaId))} · entrada ${esc(hora(p.entradaEn))} · ${p.pesoEntrada} kg${p.pesoSalida != null ? ` · salida ${p.pesoSalida} kg` : ""}. Los pesos no se pueden corregir.</p></div></div>
     <div class="card">
-      <div class="grid3">${campos.map(input).join("")}</div>
+      <div class="grid3">${p.inagro && state.empresas.length > 1 ? `<div><label>Empresa (sociedad de Centum)</label><select id="co_empresaId">${
+        [...state.empresas].sort((a, b) => (a.codigoSociedad || "9").localeCompare(b.codigoSociedad || "9"))
+          .map(e => `<option value="${e.id}" ${e.id === p.empresaId ? "selected" : ""}>${e.codigoSociedad ? esc(e.codigoSociedad) + ". " : ""}${esc(e.nombre)}</option>`).join("")
+      }</select></div>` : ""}${campos.map(input).join("")}</div>
       ${datalist("dl_productos", state.catalogos.productos.map(x => x.nombre))}
       ${datalist("dl_clientes", state.catalogos.clientes.map(x => x.razonSocial))}
       ${datalist("dl_transportes", state.catalogos.transportes.map(x => x.razonSocial))}
@@ -3095,6 +3103,8 @@ async function guardarCorreccion(id, reenviarACentum = false) {
     const el = document.getElementById("co_" + key.replace(".", "_"));
     if (el && el.value.trim() !== (leer(p) || "")) datos[key] = el.value.trim();
   }
+  const empresa = document.getElementById("co_empresaId");
+  if (empresa && empresa.value !== p.empresaId) datos.empresaId = empresa.value;
   try {
     const r = await api(`/api/pesadas/${id}/corregir`, {
       method: "POST",
