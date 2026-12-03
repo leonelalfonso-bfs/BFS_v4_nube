@@ -210,7 +210,7 @@ function selectorEmpresa(fijaId) {
   const activas = state.empresas.filter(e => e.activa !== false || e.id === fijaId);
   const actual = fijaId || empresaEnCurso();
   if (activas.length === 1) return `<strong>${esc(activas[0].nombre)}</strong>`;
-  // INAGRO: ordenadas y numeradas por el código de sociedad de Centum (1 S.R.L., 2 S.A., ...), no por la posición.
+  // INAGRO: ordenadas y numeradas por el código de sociedad de Centum (1 S.A., 2 S.R.L., ...), no por la posición.
   const lista = esInagro() ? [...activas].sort((a, b) => (a.codigoSociedad || "9").localeCompare(b.codigoSociedad || "9")) : activas;
   return `<div class="empresa-switch">${lista.map((e, i) => {
     if (fijaId && e.id !== fijaId) return "";
@@ -1823,7 +1823,7 @@ async function renderPlanta() {
         ${campoEmp(e, "provincia", "Provincia")}
         ${campoEmp(e, "telefono", "Teléfono")}
         ${campoEmp(e, "email", "Email")}
-        ${esInagro() ? `<div><label>Sociedad Centum (1 S.R.L., 2 S.A., 3 No vincula, 4 Otros)</label>
+        ${esInagro() ? `<div><label>Sociedad Centum (1 S.A., 2 S.R.L., 3 No vincula, 4 Otros)</label>
           <input id="em_codigoSociedad_${e.id}" value="${esc(e.codigoSociedad ?? "")}" placeholder="Vacío o 3 = no se envía a Centum" /></div>` : ""}
       </div>
       <div class="btn-row"><button class="btn-primary" onclick="guardarEmpresa('${e.id}')">Guardar empresa</button></div>
@@ -2585,7 +2585,7 @@ async function verJsonCentum(id) {
   try { v = await api(`/api/centum/prueba/${id}`); } catch (e) { el.innerHTML = `<p class="error">${esc(limpiarError(e))}</p>`; return; }
   state.centumPrueba = v;
   const fecha = d => new Date(d).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
-  const sociedad = { 1: "1 · Inagro S.R.L.", 2: "2 · Inagro S.A.", 3: "3 · No vincula Centum", 4: "4 · Otros" }[v.sociedad] || (v.sociedad || "sin sociedad");
+  const sociedad = { 1: "1 · Inagro S.A.", 2: "2 · Inagro S.R.L.", 3: "3 · No vincula Centum", 4: "4 · Otros" }[v.sociedad] || (v.sociedad || "sin sociedad");
   el.innerHTML = `
     <div class="status-box" style="margin:12px 0">
       <span>Ticket ${esc(v.ticket)} · sociedad ${esc(sociedad)}</span>

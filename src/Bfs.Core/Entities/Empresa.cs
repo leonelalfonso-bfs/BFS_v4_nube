@@ -14,7 +14,7 @@ public class Empresa : EntidadSync
     public int ProximoTicket { get; set; } = 1;
 
     /// <summary>
-    /// Edición Inagro: código de sociedad de Centum (tipo_sociedad_id: 1 Inagro S.R.L., 2 Inagro S.A., 4 Otros).
+    /// Edición Inagro: código de sociedad de Centum (tipo_sociedad_id: 1 Inagro S.A., 2 Inagro S.R.L., 4 Otros).
     /// Vacío o "3" (No Vincula Centum) = las pesadas de esta empresa no se envían.
     /// </summary>
     public string? CodigoSociedad { get; set; }

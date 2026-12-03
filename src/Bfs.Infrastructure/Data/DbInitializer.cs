@@ -189,7 +189,7 @@ public static class DbInitializer
 
     /// <summary>
     /// INAGRO, una sola vez: hasta la 4.0.35 los códigos de sociedad seguían la numeración del desplegable de la 3.x
-    /// (3 Otros, 4 No vincula), pero Centum usa 1 S.R.L., 2 S.A., 3 No vincula, 4 Otros. Pone a cada empresa el código
+    /// (3 Otros, 4 No vincula), pero Centum usa 1 S.A., 2 S.R.L., 3 No vincula, 4 Otros (la 4.0.36 tenía S.A. y S.R.L. al revés). Pone a cada empresa el código
     /// que corresponde a su nombre; las que no se reconocen por el nombre quedan como están.
     /// </summary>
     public static async Task<int> CorregirSociedadesInagroAsync(BfsDbContext db)

@@ -42,19 +42,19 @@ public static class Inagro
     public const string WebhookCentumPorDefecto = "https://automate.gauchocode.com/webhook/balanzas-inagro-fbd8-4ad3-95d5-f9c5df8d6885";
 
     /// <summary>
-    /// Códigos de sociedad (tipo_sociedad_id) como los entiende Centum: 1 S.R.L., 2 S.A., 3 No vincula, 4 Otros.
-    /// Ojo: el desplegable de la 3.x los numeraba distinto (1 S.A., 2 S.R.L., 3 Otros, 4 No vincula); ver <see cref="CodigoDesde3x"/>.
+    /// Códigos de sociedad (tipo_sociedad_id) como los entiende Centum: 1 S.A., 2 S.R.L., 3 No vincula, 4 Otros.
+    /// Ojo: el desplegable de la 3.x tenía Otros y No vincula al revés (3 Otros, 4 No vincula); ver <see cref="CodigoDesde3x"/>.
     /// </summary>
-    public const string SociedadSrl = "1";
-    public const string SociedadSa = "2";
+    public const string SociedadSa = "1";
+    public const string SociedadSrl = "2";
     public const string SociedadNoVincula = "3";
     public const string SociedadOtros = "4";
 
     /// <summary>Empresas con las que arranca una instalación nueva: las sociedades de Centum.</summary>
     public static IReadOnlyList<(string Nombre, string Codigo)> SociedadesIniciales { get; } =
     [
-        ("Inagro S.R.L.", SociedadSrl),
         ("Inagro S.A.", SociedadSa),
+        ("Inagro S.R.L.", SociedadSrl),
         ("No Vincula Centum", SociedadNoVincula),
         ("Otros", SociedadOtros)
     ];
