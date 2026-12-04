@@ -96,6 +96,7 @@ public class Importador3x
         if (tablas.Contains("users")) await Usuarios(conn, clientes);
         await Pesadas(conn, empresa, clientes);
         if (tablas.Contains("weighing_data_cache")) await Vehiculos(conn);
+        await Automatizacion(Path.GetDirectoryName(Path.GetFullPath(truckscaleDb))!);
 
         await tx.CommitAsync();
         return new ResultadoImportacion(_conteos, _avisos);
@@ -443,6 +444,41 @@ public class Importador3x
         }
         await _db.SaveChangesAsync();
         Contar("Datos de vehículos", importados, omitidos);
+    }
+
+    /// <summary>
+    /// 3.0 "Automatización": la placa Modbus y las cámaras, de los .properties que hay al lado de truckscale.db.
+    /// Si en la 4.0 ya se configuró la automatización, no se pisa.
+    /// </summary>
+    private async Task Automatizacion(string carpeta)
+    {
+        var importada = Automatizacion3x.Leer(carpeta);
+        if (importada == null) return;
+
+        var actual = ConfigAutomatizacion.Parse(await _db.Configuraciones
+            .Where(c => c.Clave == ConfigKeys.AutomatizacionJson && c.EmpresaId == null).Select(c => c.Valor).FirstOrDefaultAsync());
+        if (actual.Habilitada || actual.Camaras.Count > 0)
+        {
+            _avisos.Add("La automatización (placa Modbus y cámaras) ya estaba configurada en la 4.0: no se cambió.");
+            return;
+        }
+        if (importada.Validar() is { } error)
+        {
+            _avisos.Add($"La configuración de automatización de la 3.x no se importó: {error}.");
+            return;
+        }
+
+        await GuardarConfig(new() { [ConfigKeys.AutomatizacionJson] = importada.ToJson() });
+        Contar("Automatización (Modbus y cámaras)", 1, 0);
+        var instalados = importada.Dispositivos.Count(d => d.Instalado);
+        _avisos.Add(instalados > 0
+            ? $"Se importó la placa Modbus {importada.ModbusIp}:{importada.ModbusPuerto} (unidad {importada.ModbusUnidad}) con {instalados} semáforos, barreras y sensores instalados."
+            : "En la 3.x el Modbus estaba desactivado: quedó sin semáforos, barreras ni sensores.");
+        if (importada.Camaras.Count > 0)
+        {
+            _avisos.Add($"Se importaron {importada.Camaras.Count} cámara(s). La 4.0 les pide la foto por HTTP ({importada.Camaras[0].Url}) "
+                + "en vez del video RTSP: probalas en Configuración → Automatización.");
+        }
     }
 
     private async Task GuardarConfig(Dictionary<string, string> valores)

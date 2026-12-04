@@ -131,6 +131,96 @@ public class ImportadorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Sin_los_archivos_de_automatizacion_no_la_toca()
+    {
+        var r = await Importar();
+        Assert.False(r.Conteos.ContainsKey("Automatización (Modbus y cámaras)"));
+        Assert.False(await _db.Configuraciones.AnyAsync(c => c.Clave == ConfigKeys.AutomatizacionJson));
+    }
+
+    [Fact]
+    public async Task Importa_la_placa_Modbus_y_las_camaras_de_la_3x_Automatizacion()
+    {
+        // Como los escribe java.util.Properties.store: Latin-1, la ñ escapada y la fecha en un comentario.
+        File.WriteAllText(_tmp.File(Automatizacion3x.ArchivoModbus), """
+            #Configuración Modbus - Waveshare POE ETH Relay
+            #Thu Dec 04 10:12:00 ART 2026
+            ip=192.168.0.50
+            puerto=502
+            unidad=3
+            modbusHabilitado=true
+            salida.4.nombre=Barrera Ingreso
+            salida.0.nombre=Salida 1
+            entrada.0.nombre=IR Norte
+            semaforo.2.instalado=false
+            semaforo.3.instalado=false
+            barrera.1.instalada=false
+            barrera.2.instalada=false
+            barrera.3.instalada=false
+            sensor.2.instalado=false
+            sensor.3.instalado=false
+            """, System.Text.Encoding.Latin1);
+        File.WriteAllText(_tmp.File(Automatizacion3x.ArchivoCamaras), """
+            #Configuración Cámara IP
+            ip=10.1.1.68
+            puerto=80
+            puertoRTSP=554
+            usuario=admin
+            contraseña=Cláve\:1
+            habilitada=true
+            capturarFotos=true
+            endpoint=
+            ip2=10.1.1.69
+            usuario2=operador
+            contraseña2=otra
+            habilitada2=false
+            """, System.Text.Encoding.Latin1);
+
+        var r = await Importar();
+
+        Assert.Equal(new ConteoImportacion(1, 0), r.Conteos["Automatización (Modbus y cámaras)"]);
+        var c = ConfigAutomatizacion.Parse((await _db.Configuraciones.SingleAsync(x => x.Clave == ConfigKeys.AutomatizacionJson)).Valor);
+        Assert.True(c.Habilitada);
+        Assert.False(c.SecuenciaAutomatica);
+        Assert.True(c.CapturarFotos);
+        Assert.Equal(("192.168.0.50", 502, 3), (c.ModbusIp, c.ModbusPuerto, c.ModbusUnidad));
+
+        var instalados = c.Dispositivos.Where(d => d.Instalado).ToDictionary(d => (d.Tipo, d.Punto), d => d.Nombre);
+        Assert.Equal(5, instalados.Count);
+        Assert.Equal("Barrera Ingreso", instalados[(TiposDispositivo.Barrera, 5)]);
+        Assert.Equal("Semáforo entrada B1", instalados[(TiposDispositivo.Semaforo, 1)]);
+        Assert.True(instalados.ContainsKey((TiposDispositivo.Semaforo, 2)));
+        Assert.Equal("IR Norte", instalados[(TiposDispositivo.Sensor, 1)]);
+        Assert.True(instalados.ContainsKey((TiposDispositivo.Sensor, 2)));
+
+        Assert.Equal(2, c.Camaras.Count);
+        Assert.Equal(new CamaraAutomatizacion("Cámara 1", "http://10.1.1.68/cgi-bin/snapshot.cgi", "admin", "Cláve:1", true), c.Camaras[0]);
+        Assert.Equal(new CamaraAutomatizacion("Cámara 2", "http://10.1.1.69/cgi-bin/snapshot.cgi", "operador", "otra", false), c.Camaras[1]);
+
+        // Si después se la ajusta en la 4.0, volver a importar no la pisa.
+        var segunda = await Importar();
+        Assert.Contains(segunda.Avisos, a => a.Contains("ya estaba configurada"));
+    }
+
+    [Fact]
+    public void Lee_properties_de_java_con_escapes_y_lineas_partidas()
+    {
+        var p = PropiedadesJava.Parsear("""
+            # comentario
+            ! otro comentario
+            clave\ con\ espacios = valor con espacios
+            dos\:puntos:x
+            larga=uno,\
+                dos
+            vacia=
+            """);
+        Assert.Equal("valor con espacios", p["clave con espacios"]);
+        Assert.Equal("x", p["dos:puntos"]);
+        Assert.Equal("uno,dos", p["larga"]);
+        Assert.Equal("", p["vacia"]);
+    }
+
+    [Fact]
     public async Task Un_archivo_que_no_es_de_la_3x_se_rechaza()
     {
         var otro = _tmp.File("otro.db");
