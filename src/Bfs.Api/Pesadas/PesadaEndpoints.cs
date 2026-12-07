@@ -24,6 +24,9 @@ public static class PesadaEndpoints
         api.MapGet("/pesadas/pendientes", async (PesajeService pesaje) => Results.Ok(await pesaje.PendientesAsync()))
             .RequireAuthorization(Permisos.PesajeOperar);
 
+        api.MapGet("/pesadas/fincas", async (PesajeService pesaje) => Results.Ok(await pesaje.FincasAsync()))
+            .RequireAuthorization(Permisos.PesajeOperar);
+
         api.MapGet("/pesadas/proximos-tickets", async (PesajeService pesaje) => Results.Ok(await pesaje.ProximosTicketsAsync()))
             .RequireAuthorization(Permisos.PesajeOperar);
 
@@ -104,7 +107,8 @@ public record EntradaRequest(
     DatosInagroDto? Inagro = null,
     Guid? CapturaId = null,
     string? ModoCaptura = null,
-    List<ParteRequest>? Partes = null);
+    List<ParteRequest>? Partes = null,
+    string? Finca = null);
 
 /// <summary>Campos de INAGRO del formulario (edición Inagro). Los datos de cliente, transporte y planta los completa el servidor.</summary>
 public record DatosInagroDto(
@@ -133,7 +137,8 @@ public record ParteRequest(Guid? CapturaId, int? Kilogramos = null, string? Etiq
 
 /// <param name="Datos">Los mismos datos que una entrada; PesoEntrada es el bruto si se carga a mano.</param>
 /// <param name="TaraManual">Solo si se quiere usar otra tara que la guardada (cuenta como ingreso manual).</param>
-public record TaraConocidaRequest(EntradaRequest Datos, int? TaraManual = null, string? ClaveManual = null);
+/// <param name="Campana">Pesada de campaña: siempre suma la tara del acoplado y solo exige los datos de la cosecha.</param>
+public record TaraConocidaRequest(EntradaRequest Datos, int? TaraManual = null, string? ClaveManual = null, bool Campana = false);
 
 /// <param name="RestarTaraDe">Patente de un camión con tara guardada: lo pesado es camión + acoplado vacíos y se guarda la diferencia (la tara del acoplado).</param>
 public record TomarTaraRequest(string? Identificador, string? Descripcion, Guid? BalanzaId = null, int? PesoManual = null, string? ClaveManual = null,

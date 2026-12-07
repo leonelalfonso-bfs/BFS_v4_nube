@@ -589,6 +589,9 @@ namespace Bfs.Infrastructure.Sqlite.Migraciones
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Finca")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("FotosJson")
                         .IsRequired()
                         .HasColumnType("TEXT");

@@ -26,6 +26,9 @@ public class Pesada : EntidadSync
     public string? Transporte { get; set; }
     public string? Producto { get; set; }
     public string? Procedencia { get; set; }
+
+    /// <summary>Finca de origen (pesada de campaña / cosecha).</summary>
+    public string? Finca { get; set; }
     public string? Destino { get; set; }
     public string? Comprobante { get; set; }
     public string? Observaciones { get; set; }

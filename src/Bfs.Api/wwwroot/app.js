@@ -20,6 +20,7 @@ const DEFAULT_FIELDS = [
   { key: "cliente", label: "Cliente", visible: true, required: false },
   { key: "transporte", label: "Transporte", visible: true, required: false },
   { key: "producto", label: "Producto", visible: true, required: false },
+  { key: "finca", label: "Finca", visible: false, required: false },
   { key: "procedencia", label: "Procedencia", visible: true, required: false },
   { key: "destino", label: "Destino", visible: true, required: false },
   { key: "comprobante", label: "Remito", visible: true, required: false },
@@ -156,6 +157,14 @@ function fields() {
 
 function field(key) {
   return fields().find(f => f.key === key);
+}
+
+/** Pesada de campaña (cosecha): solo estos datos, sin importar lo que muestre Campos. */
+const CAMPOS_CAMPANA = ["patenteChasis", "patenteAcoplado", "conductor", "documento", "nacionalidad", "finca", "transporte", "procedencia", "destino", "comprobante"];
+
+/** Si el campo va en el formulario de pesaje del modo actual. */
+function visiblePesaje(key) {
+  return state.modoPesaje === "campana" ? CAMPOS_CAMPANA.includes(key) : visible(key);
 }
 
 function visible(key) {
@@ -592,7 +601,9 @@ function puedeManual() {
 
 function modosPesaje() {
   const modos = [["normal", "Normal"]];
-  if (state.funciones.taraConocida) modos.push(["tara", "Tara conocida"], ["tomar", "Tomar tara"]);
+  if (state.funciones.taraConocida) modos.push(["tara", "Tara conocida"]);
+  if (state.funciones.campana) modos.push(["campana", "Campaña"]);
+  if (state.funciones.taraConocida || state.funciones.campana) modos.push(["tomar", "Tomar tara"]);
   return modos;
 }
 
@@ -712,16 +723,20 @@ async function renderPesaje() {
   // Pendiente elegida: la pantalla muestra sus datos de entrada y solo deja capturar la salida.
   const salida = modo === "normal" ? pendientes.find(p => p.id === state.selectedPesadaId) : null;
   if (!salida) state.selectedPesadaId = null;
-  const f = (key, html) => visible(key) ? html : "";
-  const lbl = (key, porDefecto) => field(key)?.label || porDefecto;
+  const f = (key, html) => visiblePesaje(key) ? html : "";
+  const campana = modo === "campana";
+  // Tara conocida y campaña: un solo paso, bruto de la balanza menos la tara guardada.
+  const esTara = modo === "tara" || campana;
+  const lbl = (key, porDefecto) => campana && key === "conductor" ? "Chofer" : field(key)?.label || porDefecto;
   const proximoTicket = proximoTicketActual() || "-";
 
   const operacion = `
         ${inagro ? inagroOperacion() : f("tipo", inputField("tipo", lbl("tipo", "Tipo"), { type: "select", options: "<option>INGRESO</option><option>EGRESO</option>" }))}
-        ${state.funciones.aduana ? `<div><label>Operación</label><select id="tipoOperacion" onchange="toggleAduana()">
+        ${state.funciones.aduana && !campana ? `<div><label>Operación</label><select id="tipoOperacion" onchange="toggleAduana()">
           <option value="Normal">Normal</option><option value="Aduana">Aduana</option>
         </select></div>` : ""}`;
   const carga = `
+        ${f("finca", inputField("finca", lbl("finca", "Finca"), { list: "dl_fincas" }))}
         ${f("producto", inputField("producto", lbl("producto", "Producto"), { list: "dl_productos", alta: "productos" }))}
         ${f("cliente", inputField("cliente", lbl("cliente", "Cliente"), { list: "dl_clientes", alta: "clientes" }))}
         ${f("transporte", inputField("transporte", lbl("transporte", "Transporte"), { list: "dl_transportes", alta: "transportes" }))}
@@ -731,10 +746,10 @@ async function renderPesaje() {
         ${inagro ? inagroCarga() : ""}
         ${f("taraPallets", inputField("taraPallets", lbl("taraPallets", "Tara pallets (kg)"), { type: "number", value: "0" }))}`;
   // Cosecha: cualquier camión con cualquier acoplado; la tara es la suma de las dos guardadas.
-  const conAcoplado = modo === "tara" && !!state.funciones?.taraAcoplado;
+  const conAcoplado = campana || (modo === "tara" && !!state.funciones?.taraAcoplado);
   const vehiculo = `
-        ${f("patenteChasis", inputField("patenteChasis", modo === "tara" ? "Patente / carro" : lbl("patenteChasis", "Patente chasis"), { blur: "autocompletarPatente()" }))}
-        ${modo === "tara" ? `<div class="status-box"><span>${conAcoplado ? "Tara camión" : "Tara guardada"}</span><strong id="taraGuardada">-</strong></div>` : ""}
+        ${f("patenteChasis", inputField("patenteChasis", campana ? "Patente camión" : modo === "tara" ? "Patente / carro" : lbl("patenteChasis", "Patente chasis"), { blur: "autocompletarPatente()" }))}
+        ${esTara ? `<div class="status-box"><span>${conAcoplado ? "Tara camión" : "Tara guardada"}</span><strong id="taraGuardada">-</strong></div>` : ""}
         ${conAcoplado
           ? inputField("patenteAcoplado", "Acoplado", { blur: "pintarTaraAcoplado()" }) +
             `<div class="status-box"><span>Tara acoplado</span><strong id="taraAcoplado">-</strong></div>
@@ -751,15 +766,16 @@ async function renderPesaje() {
       ${seccion("Vehículo y chofer", vehiculo)}
       ${seccion("Operación", operacion)}
       ${seccion("Carga", carga)}
-      ${bloqueAduana()}
-      ${visible("observaciones") ? `<div style="margin-top:12px">${inputField("observaciones", lbl("observaciones", "Observaciones"), { type: "textarea", max: inagro ? LIMITES_CENTUM.observaciones : null })}</div>` : ""}
+      ${campana ? "" : bloqueAduana()}
+      ${visiblePesaje("observaciones") ? `<div style="margin-top:12px">${inputField("observaciones", lbl("observaciones", "Observaciones"), { type: "textarea", max: inagro ? LIMITES_CENTUM.observaciones : null })}</div>` : ""}
       ${inagro ? `<div style="margin-top:12px"><label>Observaciones del remito</label><textarea id="in_observacionesRemito"></textarea></div>
       ${datalist("dl_tanques", tanques.map(t => t.nombre))}
       ${datalist("dl_sucursales", sucursales.map(s => s.nombre))}` : ""}
       ${datalist("dl_clientes", clientes.map(c => c.razonSocial))}
       ${datalist("dl_transportes", transportes.map(t => t.razonSocial))}
       ${datalist("dl_productos", productos.map(p => p.nombre))}
-      <datalist id="dl_choferes">${opcionesChoferes()}</datalist>`;
+      <datalist id="dl_choferes">${opcionesChoferes()}</datalist>
+      <datalist id="dl_fincas"></datalist>`;
 
   const formulario = modo === "tomar" ? `
     <div class="card">
@@ -768,7 +784,7 @@ async function renderPesaje() {
       <div class="grid2">
         <div><label>Patente / carro *</label><input id="tt_id" autocomplete="off" /></div>
         <div><label>Descripción</label><input id="tt_desc" placeholder="Batea, chasis, carro 12..." /></div>
-        ${state.funciones?.taraAcoplado ? `<div><label>Restar la tara del camión</label><input id="tt_restar" autocomplete="off" placeholder="Patente del camión (solo para acoplados)" />
+        ${state.funciones?.taraAcoplado || state.funciones?.campana ? `<div><label>Restar la tara del camión</label><input id="tt_restar" autocomplete="off" placeholder="Patente del camión (solo para acoplados)" />
           <small>Para tomar la tara de un acoplado: subí camión + acoplado vacíos y poné acá el camión; se guarda la diferencia.</small></div>` : ""}
       </div>
       ${bloqueManual("Cargar la tara a mano")}
@@ -784,19 +800,19 @@ async function renderPesaje() {
         <span class="pill pill-warn">Pesada de salida</span>
       </div>
       <div id="netoSalida"></div>` : `<div class="form-head">
-        <h3 style="margin:0">${modo === "tara" ? "Pesar con tara conocida" : "Datos del ticket"}</h3>
+        <h3 style="margin:0">${campana ? "Pesada de campaña" : modo === "tara" ? "Pesar con tara conocida" : "Datos del ticket"}</h3>
         <span class="pill pill-ticket">Próximo ticket: <strong id="formProximoTicket">${esc(proximoTicket)}</strong></span>
       </div>`}
       ${!salida && modo === "normal" ? `<div id="avisoPendiente"></div>` : ""}
       ${datosVehiculo}
-      ${modo === "tara" && puedeManual() ? `
+      ${esTara && puedeManual() ? `
       <details style="margin-top:12px"><summary>Usar otra tara (ingreso manual)</summary>
         <div class="grid2" style="margin-top:8px"><div><label>Tara (kg)</label><input id="tc_tara" type="number" min="1" /></div></div>
       </details>` : ""}
-      ${bloqueManual(modo === "tara" ? "Cargar el bruto a mano" : "Cargar el peso a mano")}
+      ${bloqueManual(esTara ? "Cargar el bruto a mano" : "Cargar el peso a mano")}
       <p class="error" id="err"></p>
       <div class="btn-row">
-        ${modo === "tara"
+        ${esTara
           ? `<button class="btn-primary" onclick="guardarTaraConocida()" ${sinLicencia ? "disabled" : ""}>Aceptar pesada</button>`
           : salida
             ? `<button class="btn-primary" onclick="guardarSalida()">Aceptar salida</button>
@@ -810,7 +826,7 @@ async function renderPesaje() {
     <div class="page-head page-head-pesaje">
       <div>
         <h2>Pesaje</h2>
-        <p>${modo === "tara" ? "Capturá el bruto, completá los datos y aceptá: se descuenta la tara guardada." : modo === "tomar" ? "Guardá la tara de un vehículo o carro." : salida ? "Salida: capturá el peso y aceptá." : "Entrada: capturá el peso, completá la patente y los datos, y aceptá. Para la salida, elegí el ticket en Pendientes."}</p>
+        <p>${esTara ? "Capturá el bruto, completá los datos y aceptá: se descuenta la tara guardada." : modo === "tomar" ? "Guardá la tara de un vehículo o carro." : salida ? "Salida: capturá el peso y aceptá." : "Entrada: capturá el peso, completá la patente y los datos, y aceptá. Para la salida, elegí el ticket en Pendientes."}</p>
       </div>
       <div id="scalePill">${pillForScale(state.scale.estado)}</div>
     </div>
@@ -868,6 +884,14 @@ async function renderPesaje() {
     pintarNetoSalida();
   }
   cargarChoferes();
+  if (visiblePesaje("finca")) cargarFincas();
+}
+
+async function cargarFincas() {
+  let fincas = [];
+  try { fincas = await api("/api/pesadas/fincas"); } catch {}
+  const dl = document.getElementById("dl_fincas");
+  if (dl) dl.innerHTML = fincas.map(x => `<option value="${esc(x)}"></option>`).join("");
 }
 
 function textoBusquedaPendiente(p) {
@@ -876,7 +900,7 @@ function textoBusquedaPendiente(p) {
   return normalizar([
     p.ticketNumero, empresaName(p.empresaId), p.patenteChasis, p.patenteAcoplado,
     p.conductor, p.documento, p.tipoDocumento, p.nacionalidad,
-    p.cliente, p.transporte, p.producto, p.procedencia, p.destino, p.comprobante, p.observaciones,
+    p.cliente, p.finca, p.transporte, p.producto, p.procedencia, p.destino, p.comprobante, p.observaciones,
     p.pesoEntrada, hora(p.entradaEn), p.tipo, p.tipoOperacion,
     a.contenedorId, a.exportador, a.exportadorCuit, a.ata, a.ataCuit, a.operacionId, a.destinacionAduanera, a.bultoId,
     i.tanque, i.analisis, i.precintos, i.productoCodigo, i.cuilChofer, i.observacionesRemito
@@ -1030,7 +1054,7 @@ function datosInagro() {
 /** Campos del formulario de pesaje y de dónde sale cada valor en una pesada. */
 const CAMPOS_PANTALLA = [
   ["tipo", p => p.tipo], ["tipoOperacion", p => p.tipoOperacion], ["producto", p => p.producto], ["cliente", p => p.cliente],
-  ["transporte", p => p.transporte], ["procedencia", p => p.procedencia], ["destino", p => p.destino], ["comprobante", p => p.comprobante],
+  ["transporte", p => p.transporte], ["finca", p => p.finca], ["procedencia", p => p.procedencia], ["destino", p => p.destino], ["comprobante", p => p.comprobante],
   ["taraPallets", p => p.taraPallets], ["patenteChasis", p => p.patenteChasis], ["patenteAcoplado", p => p.patenteAcoplado],
   ["conductor", p => p.conductor], ["tipoDocumento", p => p.tipoDocumento], ["documento", p => p.documento],
   ["nacionalidad", p => p.nacionalidad], ["observaciones", p => p.observaciones],
@@ -1500,12 +1524,12 @@ function selectPesada(id) {
 
 function datosFormularioPesaje() {
   // En INAGRO el tipo (ingreso / egreso) sale del Id de operación: no está en el formulario.
-  const missing = fields().filter(f => f.visible && f.required && !val(f.key) && f.key !== "taraPallets" && !(esInagro() && f.key === "tipo"));
+  const missing = fields().filter(f => visiblePesaje(f.key) && f.required && !val(f.key) && f.key !== "taraPallets" && !(esInagro() && f.key === "tipo"));
   if (missing.length) throw new Error("Completá: " + missing.map(f => f.label).join(", "));
   return {
     empresaId: empresaEnCurso(),
     balanzaId: balanzaActual().balanzaId || null,
-    tipo: visible("tipo") ? val("tipo") : undefined,
+    tipo: visiblePesaje("tipo") ? val("tipo") : undefined,
     patenteChasis: val("patenteChasis"),
     patenteAcoplado: val("patenteAcoplado") || null,
     conductor: val("conductor") || null,
@@ -1515,11 +1539,12 @@ function datosFormularioPesaje() {
     cliente: val("cliente") || null,
     transporte: val("transporte") || null,
     producto: val("producto") || null,
+    finca: val("finca") || null,
     procedencia: val("procedencia") || null,
     destino: val("destino") || null,
     comprobante: val("comprobante") || null,
     observaciones: val("observaciones") || null,
-    taraPallets: visible("taraPallets") ? num("taraPallets") : 0,
+    taraPallets: visiblePesaje("taraPallets") ? num("taraPallets") : 0,
     ...datosAduana(),
     inagro: datosInagro()
   };
@@ -1611,7 +1636,7 @@ async function guardarTaraConocida() {
     const taraManual = val("tc_tara") ? Number(val("tc_tara")) : null;
     const pesada = await api("/api/pesadas/tara-conocida", {
       method: "POST",
-      body: JSON.stringify({ datos, taraManual, claveManual: datos.claveManual })
+      body: JSON.stringify({ datos, taraManual, claveManual: datos.claveManual, campana: state.modoPesaje === "campana" })
     });
     limpiarCapturas();
     toast(`Ticket ${pesada.ticketNumero} · neto ${pesada.neto} kg`);
@@ -1710,7 +1735,7 @@ const CATALOGOS = {
   transportes: { titulo: "Transportes", campos: [["razonSocial", "Razón social"], ["cuit", "CUIT"], ["esAta", "Es ATA", "check"], ["codigoAta", "Código ATA"]], extra: () => esInagro() ? DOMICILIO : [] },
   productos: { titulo: "Productos", campos: [["nombre", "Nombre"], ["codigo", "Código"]] },
   exportadores: { titulo: "Exportadores", campos: [["razonSocial", "Razón social"], ["cuit", "CUIT"]], visible: () => state.funciones.aduana },
-  taras: { titulo: "Taras conocidas", campos: [["identificador", "Patente / carro"], ["kilogramos", "Tara (kg)", "number"], ["descripcion", "Descripción"]], visible: () => state.funciones.taraConocida },
+  taras: { titulo: "Taras conocidas", campos: [["identificador", "Patente / carro"], ["kilogramos", "Tara (kg)", "number"], ["descripcion", "Descripción"]], visible: () => state.funciones.taraConocida || state.funciones.campana },
   tanques: { titulo: "Tanques", campos: [["nombre", "Tanque / sección"]], visible: () => esInagro(), soloEdicion: true },
   sucursales: { titulo: "Sucursales", campos: [["nombre", "Procedencia / destino"]], visible: () => esInagro(), soloEdicion: true }
 };
@@ -2256,6 +2281,7 @@ async function renderConfigGeneral() {
         <div><label>Tara pallets</label>${yesNo("c_pal", c.tara_pallets)}</div>
         <div><label>Tara conocida</label>${yesNo("c_tara", c.tara_conocida)}</div>
         <div><label>Tara conocida: sumar la del acoplado</label>${yesNo("c_tara_acop", c.tara_acoplado)}</div>
+        <div><label>Pesada de campaña (cosecha)</label>${yesNo("c_campana", c.campana)}</div>
         <div><label>Aduana</label>${yesNo("c_adu", c.aduana)}</div>
         <div><label>Contenedores</label>${yesNo("c_cont", c.contenedores)}</div>
         <div><label>Escenario de aduana</label><select id="c_adu_esc">
@@ -2809,6 +2835,7 @@ async function saveGeneral() {
     tara_pallets: val("c_pal"),
     tara_conocida: val("c_tara"),
     tara_acoplado: val("c_tara_acop"),
+    campana: val("c_campana"),
     aduana: val("c_adu"),
     contenedores: val("c_cont"),
     aduana_escenario: val("c_adu_esc"),
@@ -3012,7 +3039,7 @@ async function renderReportes() {
       <table>
         <tr><th>Ticket</th><th>Fecha</th><th>Empresa</th><th>Patente</th><th>Cliente</th><th>Producto</th><th>Estado</th><th>Entrada</th><th>Salida</th><th>Neto</th>${esInagro() ? "<th>Origen</th>" : ""}<th></th></tr>
         ${r.items.length ? r.items.map(p => `<tr>
-          <td>${esc(p.ticketNumero)}${p.modo === "TaraConocida" ? ` <span class="pill pill-info">Tara conocida</span>` : ""}${p.tipoOperacion === "Aduana" ? ` <span class="pill pill-info">Aduana</span>` : ""}</td>
+          <td>${esc(p.ticketNumero)}${p.modo === "TaraConocida" ? ` <span class="pill pill-info">Tara conocida</span>` : p.modo === "Campana" ? ` <span class="pill pill-info">Campaña</span>` : ""}${p.tipoOperacion === "Aduana" ? ` <span class="pill pill-info">Aduana</span>` : ""}</td>
           <td>${esc(hora(p.entradaEn))}</td>
           <td>${esc(empresaName(p.empresaId))}</td>
           <td>${esc(p.patenteChasis)}</td>
@@ -3052,6 +3079,7 @@ const CORREGIBLES = [
   ["producto", "Producto", p => p.producto, "dl_productos"],
   ["cliente", "Cliente", p => p.cliente, "dl_clientes"],
   ["transporte", "Transporte", p => p.transporte, "dl_transportes"],
+  ["finca", "Finca", p => p.finca],
   ["procedencia", "Procedencia", p => p.procedencia],
   ["destino", "Destino", p => p.destino],
   ["comprobante", "Remito", p => p.comprobante],
@@ -3581,7 +3609,7 @@ const NOMBRES_CONFIG = {
   aduana: "Aduana", aduana_escenario: "Escenario de aduana", aduana_codigo: "Código de aduana", aduana_lot: "LOT",
   aduana_habilitacion: "Habilitación", aduana_certificado_1: "Certificado balanza 1", aduana_certificado_1_vence: "Vence certificado 1",
   aduana_certificado_2: "Certificado balanza 2", aduana_certificado_2_vence: "Vence certificado 2",
-  contenedores: "Contenedores", tara_conocida: "Tara conocida", tara_acoplado: "Tara de acoplado", tara_pallets: "Tara pallets",
+  contenedores: "Contenedores", tara_conocida: "Tara conocida", tara_acoplado: "Tara de acoplado", campana: "Pesada de campaña", tara_pallets: "Tara pallets",
   termica: "Impresora térmica", termica_impresora: "Impresora", termica_ancho: "Ancho de papel",
   ingreso_manual: "Ingreso manual de peso", exigir_estable: "Capturar solo con peso estable",
   pesaje_partes: "Pesaje en partes", pesaje_ejes: "Pesaje por ejes", ejes_pasadas: "Ejes: pasadas", ejes_exceso: "Ejes: exceso",

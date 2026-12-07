@@ -70,6 +70,7 @@ public static class DbInitializer
         await EnsureConfig(db, ConfigKeys.Contenedores, "false");
         await EnsureConfig(db, ConfigKeys.TaraConocida, "false");
         await EnsureConfig(db, ConfigKeys.TaraAcoplado, "false");
+        await EnsureConfig(db, ConfigKeys.Campana, "false");
         await EnsureConfig(db, ConfigKeys.TaraPallets, "true");
         await EnsureConfig(db, ConfigKeys.Termica, "false");
         await EnsureConfig(db, ConfigKeys.TermicaImpresora, "");

@@ -12,6 +12,9 @@ public static class ConfigKeys
     /// y la de la pesada es camión + acoplado. Apagada: la tara es solo la de la patente del chasis, como en la 3.x.
     /// </summary>
     public const string TaraAcoplado = "tara_acoplado";
+
+    /// <summary>Pesada de campaña (cosecha): modo aparte con tara de camión + acoplado y solo los datos de la cosecha (con Finca).</summary>
+    public const string Campana = "campana";
     public const string Termica = "termica";
     public const string TermicaImpresora = "termica_impresora";
     public const string TermicaAncho = "termica_ancho";

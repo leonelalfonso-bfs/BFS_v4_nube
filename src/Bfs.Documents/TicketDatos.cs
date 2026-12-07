@@ -43,7 +43,9 @@ public record TicketDatos(
     public Bfs.Core.PartesPesada Partes => Bfs.Core.PartesPesada.Leer(Pesada.PartesJson);
     public bool EsControlEjes => Pesada.Modo == Bfs.Core.ModosPesaje.ControlEjes;
 
-    public bool EsTaraConocida => Pesada.Modo == Bfs.Core.ModosPesaje.TaraConocida;
+    /// <summary>Bruto y tara guardada (tara conocida o campaña).</summary>
+    public bool EsTaraConocida => Bfs.Core.ModosPesaje.ConTaraGuardada(Pesada.Modo);
+    public bool EsCampana => Pesada.Modo == Bfs.Core.ModosPesaje.Campana;
     public bool EsAduana => Pesada.TipoOperacion == Bfs.Core.TiposOperacion.Aduana && Pesada.Aduana != null;
     public bool EsAnulada => Pesada.Estado == Bfs.Core.EstadosPesada.Anulada;
     public bool EsPendiente => Pesada.Estado == Bfs.Core.EstadosPesada.Entrada;

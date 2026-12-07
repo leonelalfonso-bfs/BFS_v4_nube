@@ -594,6 +594,9 @@ namespace Bfs.Infrastructure.Postgres.Migraciones
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Finca")
+                        .HasColumnType("text");
+
                     b.Property<string>("FotosJson")
                         .IsRequired()
                         .HasColumnType("jsonb");

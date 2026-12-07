@@ -18,6 +18,16 @@ public static class ModosPesaje
 
     /// <summary>Un solo paso por ejes (control de carga): cada eje y el total, sin neto de mercadería.</summary>
     public const string ControlEjes = "ControlEjes";
+
+    /// <summary>Campaña (cosecha): como tara conocida, con tara de camión + acoplado y solo los datos de la cosecha.</summary>
+    public const string Campana = "Campana";
+
+    /// <summary>Un solo paso con bruto de la balanza y tara guardada (tara conocida o campaña).</summary>
+    public static bool ConTaraGuardada(string? modo) => modo is TaraConocida or Campana;
+
+    /// <summary>Los datos que se cargan en una pesada de campaña (los demás campos no se muestran ni se exigen).</summary>
+    public static readonly string[] CamposCampana =
+        ["patenteChasis", "patenteAcoplado", "conductor", "documento", "nacionalidad", "finca", "transporte", "procedencia", "destino", "comprobante"];
 }
 
 public static class TiposOperacion
