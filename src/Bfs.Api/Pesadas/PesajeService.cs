@@ -240,22 +240,34 @@ public class PesajeService
         if (error != null) return error;
 
         var guardada = await _db.Taras.AsNoTracking().FirstOrDefaultAsync(t => t.Identificador == pesada!.PatenteChasis);
+        // Cosecha: cualquier camión con cualquier acoplado; la tara es la suma de las dos guardadas.
+        var acoplado = Si(configs, ConfigKeys.TaraAcoplado) ? pesada!.PatenteAcoplado : null;
+        var delAcoplado = acoplado == null ? null : await _db.Taras.AsNoTracking().FirstOrDefaultAsync(t => t.Identificador == acoplado);
+        int? calculada = guardada == null || (acoplado != null && delAcoplado == null) ? null : guardada.Kilogramos + (delAcoplado?.Kilogramos ?? 0);
         int tara;
         var taraManual = false;
-        if (req.TaraManual is { } escrita && escrita != guardada?.Kilogramos)
+        PesoPorPartes? detalleTara = null;
+        if (req.TaraManual is { } escrita && escrita != calculada)
         {
             if (ValidarManual(req.ClaveManual, op, configs) is { } errorManual) return errorManual;
             if (escrita <= 0) return ResultadoPesaje.Invalida("La tara tiene que ser mayor a cero");
             tara = escrita;
             taraManual = true;
         }
-        else if (guardada != null)
+        else if (calculada is { } suma)
         {
-            tara = guardada.Kilogramos;
+            tara = suma;
+            if (delAcoplado != null)
+            {
+                detalleTara = new PesoPorPartes(ModosCaptura.Taras,
+                    [new PartePeso($"Camión {guardada!.Identificador}", guardada.Kilogramos), new PartePeso($"Acoplado {delAcoplado.Identificador}", delAcoplado.Kilogramos)]);
+            }
         }
         else
         {
-            return ResultadoPesaje.Invalida($"No hay tara guardada para {pesada!.PatenteChasis}");
+            return ResultadoPesaje.Invalida(guardada == null
+                ? $"No hay tara guardada para {pesada!.PatenteChasis}"
+                : $"No hay tara guardada para el acoplado {acoplado}");
         }
 
         var bruto = TomarPeso(req.Datos.PesoEntrada, req.ClaveManual, req.Datos.BalanzaId, op, configs, req.Datos.CapturaId);
@@ -270,6 +282,7 @@ public class PesajeService
         pesada.SalidaManualPor = taraManual ? op.Email : null;
         pesada.OperadorSalida = op.Email;
         if (FaltaParaCerrar(pesada, configs) is { } falta) return falta;
+        if (detalleTara != null) pesada.PartesJson = (PartesPesada.Leer(pesada.PartesJson) with { Salida = detalleTara }).Escribir();
         Cerrar(pesada);
         await AgregarFotos(pesada, LadosBalanza.Entrada, req.Datos.CapturaId, req.Datos.PesoEntrada);
 
@@ -297,8 +310,20 @@ public class PesajeService
         var id = Patente.Normalizar(req.Identificador);
         if (id.Length == 0) return (null, ResultadoPesaje.Invalida("Falta la patente o el número de carro"));
 
+        // Acoplado por diferencia: se pesan camión + acoplado vacíos y se resta la tara guardada del camión.
+        TaraConocida? camion = null;
+        if (!string.IsNullOrWhiteSpace(req.RestarTaraDe))
+        {
+            var idCamion = Patente.Normalizar(req.RestarTaraDe);
+            if (idCamion == id) return (null, ResultadoPesaje.Invalida("El camión a restar tiene que ser otro que el acoplado"));
+            camion = await _db.Taras.AsNoTracking().FirstOrDefaultAsync(t => t.Identificador == idCamion);
+            if (camion == null) return (null, ResultadoPesaje.Invalida($"No hay tara guardada del camión {idCamion}: tomala primero con el camión solo"));
+        }
+
         var peso = TomarPeso(req.PesoManual, req.ClaveManual, req.BalanzaId, op, configs, req.CapturaId);
         if (peso.Error != null) return (null, peso.Error);
+        var kg = peso.Kg - (camion?.Kilogramos ?? 0);
+        if (kg <= 0) return (null, ResultadoPesaje.Invalida($"El peso ({peso.Kg} kg) no supera la tara del camión {camion!.Identificador} ({camion.Kilogramos} kg)"));
 
         var tara = await _db.Taras.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Identificador == id);
         if (tara == null)
@@ -307,9 +332,10 @@ public class PesajeService
             _db.Taras.Add(tara);
         }
         tara.Eliminado = false;
-        tara.Kilogramos = peso.Kg;
+        tara.Kilogramos = kg;
         tara.TomadaEn = DateTimeOffset.UtcNow;
         if (!string.IsNullOrWhiteSpace(req.Descripcion)) tara.Descripcion = req.Descripcion.Trim();
+        else if (camion != null) tara.Descripcion = $"Acoplado (pesado con {camion.Identificador}: {peso.Kg} - {camion.Kilogramos} kg)";
         await _db.SaveChangesAsync();
         UsarCaptura(req.CapturaId, req.PesoManual);
         return (tara, null);

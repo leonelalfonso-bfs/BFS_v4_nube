@@ -122,6 +122,31 @@ public class DocumentosTests
         Assert.Equal(new byte[] { 0x1D, (byte)'V', 0x42, 0x00 }, bytes[^4..]);
     }
 
+    private static Pesada ConTaraDeAcoplado()
+    {
+        var p = Cerrada(ModosPesaje.TaraConocida);
+        p.PartesJson = new PartesPesada(null, new PesoPorPartes(ModosCaptura.Taras,
+            [new PartePeso("Camión ASD123", 9800), new PartePeso("Acoplado QWE123", 7220)])).Escribir();
+        return p;
+    }
+
+    [Fact]
+    public void La_tara_de_camion_y_acoplado_sale_en_tickets_y_excel()
+    {
+        var p = ConTaraDeAcoplado();
+        Assert.Equal("Camión ASD123 9.800 kg + Acoplado QWE123 7.220 kg", ModosCaptura.DetalleTaras(PartesPesada.Leer(p.PartesJson).Salida!));
+
+        AssertPdf(TicketPdf.Generar(Datos(p)));
+
+        var lineas = Encoding.ASCII.GetString(TicketTermico.Generar(Datos(p), "58")).Split('\n')
+            .Select(l => new string(l.Where(c => c >= ' ').ToArray())).ToList();
+        Assert.Contains(lineas, l => l.Contains("Camion ASD123") && l.EndsWith("9800 kg"));
+        Assert.Contains(lineas, l => l.Contains("Acoplado QWE123") && l.EndsWith("7220 kg"));
+
+        using var wb = new XLWorkbook(new MemoryStream(PesadasExcel.Generar([new(p, "Kraft", Entrada, Entrada)], "Pesadas")));
+        Assert.Contains(wb.Worksheets.First().CellsUsed(), c => c.GetString().Contains("Acoplado QWE123 7.220 kg"));
+    }
+
     [Fact]
     public void Ascii_saca_acentos_y_enies() => Assert.Equal("Perez Nandu Lujan", TicketTermico.Ascii("Pérez Ñandú Luján"));
 

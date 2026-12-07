@@ -12,6 +12,13 @@ public static class ModosCaptura
     public const string Simple = "simple";
     public const string Partes = "partes";
     public const string Ejes = "ejes";
+
+    /// <summary>No es una captura: la tara conocida armada con la del camión y la del acoplado (una parte cada una).</summary>
+    public const string Taras = "taras";
+
+    /// <summary>"Camión AB123CD 9.800 kg + Acoplado AC456EF 6.200 kg".</summary>
+    public static string DetalleTaras(PesoPorPartes d) =>
+        string.Join(" + ", d.Partes.Select(p => $"{p.Etiqueta} {p.Kilogramos.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))} kg"));
 }
 
 /// <param name="Ejes">Cuántos ejes tiene el grupo (se pesan uno por uno).</param>

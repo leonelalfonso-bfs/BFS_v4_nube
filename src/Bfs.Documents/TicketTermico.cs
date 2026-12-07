@@ -109,6 +109,12 @@ public static class TicketTermico
     private static void Ejes(Stream o, string pasada, Bfs.Core.PesoPorPartes? d, bool marcarExceso, int ancho)
     {
         if (d == null) return;
+        if (d.Modo == Bfs.Core.ModosCaptura.Taras)
+        {
+            Linea(o, "Tara por unidad:", ancho);
+            foreach (var p in d.Partes) Campo(o, "  " + p.Etiqueta, Kg(p.Kilogramos), ancho);
+            return;
+        }
         if (d.Modo == Bfs.Core.ModosCaptura.Partes)
         {
             Linea(o, $"{pasada}: en {d.Partes.Count} partes", ancho);

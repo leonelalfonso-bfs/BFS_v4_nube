@@ -137,6 +137,86 @@ public class PesajeServiceTests : IAsyncLifetime
         Assert.Equal(14200, tara!.Kilogramos);
     }
 
+    private async Task Configurar(string clave, string valor)
+    {
+        _db.Configuraciones.Single(c => c.Clave == clave).Valor = valor;
+        await _db.SaveChangesAsync();
+    }
+
+    private async Task<TaraConocida> Tomar(string id, int kg, string? restar = null)
+    {
+        _balanza.Marcar(kg, estable: true);
+        var (tara, error) = await _pesaje.TomarTaraAsync(new TomarTaraRequest(id, null, RestarTaraDe: restar), Op);
+        Assert.Null(error);
+        return tara!;
+    }
+
+    private static TaraConocidaRequest ConAcoplado(string camion, string? acoplado) =>
+        new(Entrada() with { PatenteChasis = camion, PatenteAcoplado = acoplado });
+
+    [Fact]
+    public async Task Cosecha_la_tara_es_la_del_camion_mas_la_del_acoplado()
+    {
+        await Configurar(ConfigKeys.TaraConocida, "true");
+        await Configurar(ConfigKeys.TaraAcoplado, "true");
+        await Tomar("CAM001", 9800);
+        await Tomar("CAM002", 10100);
+        // El acoplado se toma por diferencia: camión 1 + acoplado vacíos menos la tara del camión 1.
+        var acop = await Tomar("ACO001", 17020, restar: "cam001");
+        Assert.Equal(7220, acop.Kilogramos);
+        Assert.Contains("CAM001", acop.Descripcion);
+
+        // Y después se combina con cualquier otro camión.
+        _balanza.Marcar(45000, estable: true);
+        var r = await _pesaje.RegistrarConTaraConocidaAsync(ConAcoplado("CAM002", "ACO001"), Op);
+        Assert.Null(r.Error);
+        Assert.Equal(17320, r.Pesada!.Tara);
+        Assert.Equal(27680, r.Pesada.Neto);
+        var detalle = PartesPesada.Leer(r.Pesada.PartesJson).Salida!;
+        Assert.Equal(ModosCaptura.Taras, detalle.Modo);
+        Assert.Equal([("Camión CAM002", 10100), ("Acoplado ACO001", 7220)], detalle.Partes.Select(x => (x.Etiqueta, x.Kilogramos)));
+
+        // Sin acoplado pesa con la del camión solo.
+        var solo = await _pesaje.RegistrarConTaraConocidaAsync(ConAcoplado("CAM001", null), Op);
+        Assert.Equal(9800, solo.Pesada!.Tara);
+    }
+
+    [Fact]
+    public async Task Cosecha_sin_tara_del_acoplado_no_pesa()
+    {
+        await Configurar(ConfigKeys.TaraConocida, "true");
+        await Configurar(ConfigKeys.TaraAcoplado, "true");
+        await Tomar("CAM001", 9800);
+        _balanza.Marcar(45000, estable: true);
+        var r = await _pesaje.RegistrarConTaraConocidaAsync(ConAcoplado("CAM001", "ACO009"), Op);
+        Assert.Equal("No hay tara guardada para el acoplado ACO009", r.Error);
+    }
+
+    [Fact]
+    public async Task Sin_la_opcion_el_acoplado_no_suma()
+    {
+        await Configurar(ConfigKeys.TaraConocida, "true");
+        await Tomar("CAM001", 9800);
+        await Tomar("ACO001", 7000);
+        _balanza.Marcar(45000, estable: true);
+        var r = await _pesaje.RegistrarConTaraConocidaAsync(ConAcoplado("CAM001", "ACO001"), Op);
+        Assert.Equal(9800, r.Pesada!.Tara);
+        Assert.Null(PartesPesada.Leer(r.Pesada.PartesJson).Salida);
+    }
+
+    [Fact]
+    public async Task Tomar_tara_por_diferencia_valida_el_camion()
+    {
+        await Configurar(ConfigKeys.TaraConocida, "true");
+        await Tomar("CAM001", 9800);
+        _balanza.Marcar(17000, estable: true);
+        Assert.Contains("No hay tara guardada del camión CAM009", (await _pesaje.TomarTaraAsync(new TomarTaraRequest("ACO001", null, RestarTaraDe: "CAM009"), Op)).Error!.Error);
+        Assert.Contains("tiene que ser otro", (await _pesaje.TomarTaraAsync(new TomarTaraRequest("CAM001", null, RestarTaraDe: "CAM001"), Op)).Error!.Error);
+        _balanza.Marcar(9000, estable: true);
+        Assert.Contains("no supera la tara", (await _pesaje.TomarTaraAsync(new TomarTaraRequest("ACO001", null, RestarTaraDe: "CAM001"), Op)).Error!.Error);
+        Assert.False(await _db.Taras.AnyAsync(t => t.Identificador == "ACO001"));
+    }
+
     private sealed class BalanzaFija : IBalanzas
     {
         private LecturaBalanza _lectura = LecturaBalanza.Ninguna;

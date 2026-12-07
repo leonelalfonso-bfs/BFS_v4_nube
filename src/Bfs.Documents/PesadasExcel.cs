@@ -209,6 +209,7 @@ public static class PesadasExcel
     {
         null => "",
         { Modo: ModosCaptura.Partes } => $"En {d.Partes.Count} partes",
+        { Modo: ModosCaptura.Taras } => "Tara " + ModosCaptura.DetalleTaras(d),
         _ => string.Join(" · ", (d.Grupos ?? []).Select(g => $"{g.Nombre} {string.Join("+", g.Ejes)}={g.Kilogramos} (lím. {g.Limite})"))
     };
 
