@@ -118,8 +118,9 @@ public record ParteRequest(Guid? CapturaId, int? Kilogramos = null, string? Etiq
 /// <param name="TaraManual">Solo si se quiere usar otra tara que la guardada (cuenta como ingreso manual).</param>
 public record TaraConocidaRequest(EntradaRequest Datos, int? TaraManual = null, string? ClaveManual = null);
 
+/// <param name="RestarTaraDe">Patente de un camión con tara guardada: lo pesado es camión + acoplado vacíos y se guarda la diferencia (la tara del acoplado).</param>
 public record TomarTaraRequest(string? Identificador, string? Descripcion, Guid? BalanzaId = null, int? PesoManual = null, string? ClaveManual = null,
-    Guid? CapturaId = null);
+    Guid? CapturaId = null, string? RestarTaraDe = null);
 
 public record AnularRequest(string? Motivo);
 

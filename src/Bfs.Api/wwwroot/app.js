@@ -714,10 +714,16 @@ async function renderPesaje() {
         ${f("destino", inputField("destino", lbl("destino", "Destino")))}
         ${f("comprobante", inputField("comprobante", lbl("comprobante", "Remito")))}
         ${f("taraPallets", inputField("taraPallets", lbl("taraPallets", "Tara pallets (kg)"), { type: "number", value: "0" }))}`;
+  // Cosecha: cualquier camión con cualquier acoplado; la tara es la suma de las dos guardadas.
+  const conAcoplado = modo === "tara" && !!state.funciones?.taraAcoplado;
   const vehiculo = `
         ${f("patenteChasis", inputField("patenteChasis", modo === "tara" ? "Patente / carro" : lbl("patenteChasis", "Patente chasis"), { blur: "autocompletarPatente()" }))}
-        ${modo === "tara" ? `<div class="status-box"><span>Tara guardada</span><strong id="taraGuardada">-</strong></div>` : ""}
-        ${f("patenteAcoplado", inputField("patenteAcoplado", lbl("patenteAcoplado", "Patente acoplado")))}
+        ${modo === "tara" ? `<div class="status-box"><span>${conAcoplado ? "Tara camión" : "Tara guardada"}</span><strong id="taraGuardada">-</strong></div>` : ""}
+        ${conAcoplado
+          ? inputField("patenteAcoplado", "Acoplado", { blur: "pintarTaraAcoplado()" }) +
+            `<div class="status-box"><span>Tara acoplado</span><strong id="taraAcoplado">-</strong></div>
+             <div class="status-box"><span>Tara total</span><strong id="taraTotal">-</strong></div>`
+          : f("patenteAcoplado", inputField("patenteAcoplado", lbl("patenteAcoplado", "Patente acoplado")))}
         ${f("conductor", inputField("conductor", lbl("conductor", "Conductor"), { list: "dl_choferes", change: "completarChofer('conductor')" }))}
         ${f("tipoDocumento", inputField("tipoDocumento", lbl("tipoDocumento", "Tipo de documento"), { type: "select", options: `<option></option>${opciones(TIPOS_DOCUMENTO)}` }))}
         ${f("documento", inputField("documento", lbl("documento", "Documento"), { change: "completarChofer('documento')" }))}
@@ -742,6 +748,8 @@ async function renderPesaje() {
       <div class="grid2">
         <div><label>Patente / carro *</label><input id="tt_id" autocomplete="off" /></div>
         <div><label>Descripción</label><input id="tt_desc" placeholder="Batea, chasis, carro 12..." /></div>
+        ${state.funciones?.taraAcoplado ? `<div><label>Restar la tara del camión</label><input id="tt_restar" autocomplete="off" placeholder="Patente del camión (solo para acoplados)" />
+          <small>Para tomar la tara de un acoplado: subí camión + acoplado vacíos y poné acá el camión; se guarda la diferencia.</small></div>` : ""}
       </div>
       ${bloqueManual("Cargar la tara a mano")}
       <p class="error" id="err"></p>
@@ -1438,12 +1446,36 @@ async function guardarTaraConocida() {
     toast(`Ticket ${pesada.ticketNumero} · neto ${pesada.neto} kg`);
     ticketAlCerrar(pesada);
     await renderPesaje();
+    const taras = detalleTaras(pesada);
     document.getElementById("ultimo").textContent =
-      `Ticket ${pesada.ticketNumero} · bruto ${pesada.bruto} − tara ${pesada.tara} = neto ${pesada.neto} kg`;
+      `Ticket ${pesada.ticketNumero} · bruto ${pesada.bruto} − tara ${pesada.tara}${taras ? ` (${taras})` : ""} = neto ${pesada.neto} kg`;
   } catch (e) {
     revisarCaptura(e);
     mostrarError(e);
   }
+}
+
+function detalleTaras(p) {
+  try {
+    const s = JSON.parse(p.partesJson || "null")?.salida;
+    if (s?.modo !== "taras") return "";
+    return s.partes.map(x => `${x.etiqueta} ${x.kilogramos} kg`).join(" + ");
+  } catch { return ""; }
+}
+
+async function taraDe(patente) {
+  if (!patente || patente.trim().length < 3) return null;
+  try { return (await api(`/api/vehiculos/${encodeURIComponent(patente.trim())}`))?.tara || null; } catch { return null; }
+}
+
+// Tara conocida con acoplado: muestra la tara del acoplado y la suma con la del camión.
+async function pintarTaraAcoplado() {
+  const acopEl = document.getElementById("taraAcoplado");
+  const totalEl = document.getElementById("taraTotal");
+  if (!acopEl) return;
+  const [camion, acoplado] = await Promise.all([taraDe(val("patenteChasis")), taraDe(val("patenteAcoplado"))]);
+  acopEl.textContent = !val("patenteAcoplado").trim() ? "-" : acoplado ? `${acoplado.kilogramos} kg${acoplado.descripcion ? " · " + acoplado.descripcion : ""}` : "Sin tara guardada";
+  totalEl.textContent = camion && acoplado ? `${camion.kilogramos + acoplado.kilogramos} kg` : "-";
 }
 
 async function tomarTara() {
@@ -1454,6 +1486,7 @@ async function tomarTara() {
       body: JSON.stringify({
         identificador: val("tt_id"),
         descripcion: val("tt_desc") || null,
+        restarTaraDe: document.getElementById("tt_restar") ? (val("tt_restar").trim() || null) : null,
         balanzaId: balanzaActual().balanzaId || null,
         pesoManual: m.peso,
         claveManual: m.clave,
@@ -1780,6 +1813,7 @@ async function autocompletarPatente() {
   let r = null;
   try { r = await api(`/api/vehiculos/${encodeURIComponent(patente)}`); } catch {}
   if (taraEl) taraEl.textContent = r?.tara ? `${r.tara.kilogramos} kg${r.tara.descripcion ? " · " + r.tara.descripcion : ""}` : "Sin tara guardada";
+  if (document.getElementById("taraAcoplado")) pintarTaraAcoplado();
   const d = r?.datos;
   if (!d) return;
   const fill = (id, value) => {
@@ -1790,7 +1824,8 @@ async function autocompletarPatente() {
     }
   };
   const conductorVacio = !val("conductor");
-  fill("patenteAcoplado", d.patenteAcoplado);
+  // Con taras de acoplado el acoplado cambia en cada viaje: no se arrastra el del último.
+  if (!document.getElementById("taraAcoplado")) fill("patenteAcoplado", d.patenteAcoplado);
   fill("conductor", d.conductor);
   fill("documento", d.documento);
   fill("transporte", d.transporte);
@@ -2030,6 +2065,7 @@ async function renderConfigGeneral() {
         <div><label>Nombre del cliente</label><input id="c_nombre" value="${esc(c.cliente_nombre || "")}" /></div>
         <div><label>Tara pallets</label>${yesNo("c_pal", c.tara_pallets)}</div>
         <div><label>Tara conocida</label>${yesNo("c_tara", c.tara_conocida)}</div>
+        <div><label>Tara conocida: sumar la del acoplado</label>${yesNo("c_tara_acop", c.tara_acoplado)}</div>
         <div><label>Aduana</label>${yesNo("c_adu", c.aduana)}</div>
         <div><label>Contenedores</label>${yesNo("c_cont", c.contenedores)}</div>
         <div><label>Escenario de aduana</label><select id="c_adu_esc">
@@ -2438,6 +2474,7 @@ async function saveGeneral() {
     cliente_nombre: val("c_nombre"),
     tara_pallets: val("c_pal"),
     tara_conocida: val("c_tara"),
+    tara_acoplado: val("c_tara_acop"),
     aduana: val("c_adu"),
     contenedores: val("c_cont"),
     aduana_escenario: val("c_adu_esc"),
@@ -3168,7 +3205,7 @@ const NOMBRES_CONFIG = {
   aduana: "Aduana", aduana_escenario: "Escenario de aduana", aduana_codigo: "Código de aduana", aduana_lot: "LOT",
   aduana_habilitacion: "Habilitación", aduana_certificado_1: "Certificado balanza 1", aduana_certificado_1_vence: "Vence certificado 1",
   aduana_certificado_2: "Certificado balanza 2", aduana_certificado_2_vence: "Vence certificado 2",
-  contenedores: "Contenedores", tara_conocida: "Tara conocida", tara_pallets: "Tara pallets",
+  contenedores: "Contenedores", tara_conocida: "Tara conocida", tara_acoplado: "Tara de acoplado", tara_pallets: "Tara pallets",
   termica: "Impresora térmica", termica_impresora: "Impresora", termica_ancho: "Ancho de papel",
   ingreso_manual: "Ingreso manual de peso", exigir_estable: "Capturar solo con peso estable",
   pesaje_partes: "Pesaje en partes", pesaje_ejes: "Pesaje por ejes", ejes_pasadas: "Ejes: pasadas", ejes_exceso: "Ejes: exceso",

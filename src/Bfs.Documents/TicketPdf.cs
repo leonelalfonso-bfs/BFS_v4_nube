@@ -179,6 +179,11 @@ public static class TicketPdf
     private static void DetallePasada(ColumnDescriptor col, string pasada, Bfs.Core.PesoPorPartes? d, bool marcarExceso)
     {
         if (d == null) return;
+        if (d.Modo == Bfs.Core.ModosCaptura.Taras)
+        {
+            col.Item().PaddingTop(3).Text($"Tara: {Bfs.Core.ModosCaptura.DetalleTaras(d)}").FontSize(7.5f);
+            return;
+        }
         if (d.Modo == Bfs.Core.ModosCaptura.Partes)
         {
             col.Item().PaddingTop(3).Text($"{pasada}: pesada en {d.Partes.Count} partes (balanza corta).").Italic().FontSize(6.5f);

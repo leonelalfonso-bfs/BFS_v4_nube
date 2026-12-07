@@ -6,6 +6,12 @@ public static class ConfigKeys
     public const string Contenedores = "contenedores";
     public const string TaraConocida = "tara_conocida";
     public const string TaraPallets = "tara_pallets";
+
+    /// <summary>
+    /// Tara conocida sumando la del acoplado (cosecha: cualquier camión con cualquier acoplado). Cada unidad tiene su tara
+    /// y la de la pesada es camión + acoplado. Apagada: la tara es solo la de la patente del chasis, como en la 3.x.
+    /// </summary>
+    public const string TaraAcoplado = "tara_acoplado";
     public const string Termica = "termica";
     public const string TermicaImpresora = "termica_impresora";
     public const string TermicaAncho = "termica_ancho";
