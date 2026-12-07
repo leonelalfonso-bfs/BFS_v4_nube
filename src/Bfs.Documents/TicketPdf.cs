@@ -114,7 +114,7 @@ public static class TicketPdf
                 r.RelativeItem().Text($"TICKET NUMERO: {p.TicketNumero}").Bold();
                 if (t.EsAnulada) r.AutoItem().PaddingHorizontal(10).Text("ANULADA").Bold().FontColor(Colors.Red.Medium);
                 else if (t.EsPendiente) r.AutoItem().PaddingHorizontal(10).Text("PENDIENTE DE SALIDA").Bold().FontColor(Colors.Orange.Darken2);
-                if (t.EsTaraConocida) r.AutoItem().PaddingHorizontal(10).Text("TARA CONOCIDA").Bold();
+                if (t.EsTaraConocida) r.AutoItem().PaddingHorizontal(10).Text(t.EsCampana ? "CAMPAÑA" : "TARA CONOCIDA").Bold();
                 r.AutoItem().Text(copia).Bold();
             });
             col.Item().PaddingVertical(10).LineHorizontal(1);
@@ -125,12 +125,25 @@ public static class TicketPdf
                 d.Item().Text($"Fecha Salida:  {Fecha(t.SalidaLocal)}");
                 d.Item().Text($"Patente Chasis: {Texto(p.PatenteChasis)}   Patente Acoplado: {Texto(p.PatenteAcoplado)}");
                 d.Item().Text($"Chofer: {Texto(p.Conductor)} - DNI: {Texto(p.Documento)}");
-                d.Item().Text($"Cliente: {Texto(p.Cliente)} - CUIT: {Texto(t.ClienteCuit)}");
-                d.Item().Text($"Transporte: {Texto(p.Transporte)} - CUIT: {Texto(t.TransporteCuit)}");
-                d.Item().Text($"Procedencia: {Texto(p.Procedencia)}   Destino: {Texto(p.Destino)}");
-                d.Item().Text($"Producto: {Texto(p.Producto)} - Cód: {Texto(t.ProductoCodigo)}");
-                d.Item().Text($"Remito: {Texto(p.Comprobante)}");
-                d.Item().Text($"Observaciones: {Texto(p.Observaciones)}");
+                if (t.EsCampana)
+                {
+                    // Campaña: solo los datos de la cosecha.
+                    d.Item().Text($"Nacionalidad: {Texto(p.Nacionalidad)}");
+                    d.Item().Text($"Finca: {Texto(p.Finca)}");
+                    d.Item().Text($"Transporte: {Texto(p.Transporte)} - CUIT: {Texto(t.TransporteCuit)}");
+                    d.Item().Text($"Procedencia: {Texto(p.Procedencia)}   Destino: {Texto(p.Destino)}");
+                    d.Item().Text($"Remito: {Texto(p.Comprobante)}");
+                }
+                else
+                {
+                    if (p.Finca != null) d.Item().Text($"Finca: {Texto(p.Finca)}");
+                    d.Item().Text($"Cliente: {Texto(p.Cliente)} - CUIT: {Texto(t.ClienteCuit)}");
+                    d.Item().Text($"Transporte: {Texto(p.Transporte)} - CUIT: {Texto(t.TransporteCuit)}");
+                    d.Item().Text($"Procedencia: {Texto(p.Procedencia)}   Destino: {Texto(p.Destino)}");
+                    d.Item().Text($"Producto: {Texto(p.Producto)} - Cód: {Texto(t.ProductoCodigo)}");
+                    d.Item().Text($"Remito: {Texto(p.Comprobante)}");
+                    d.Item().Text($"Observaciones: {Texto(p.Observaciones)}");
+                }
             });
 
             var (l1, v1, m1, l2, v2, m2) = t.EsTaraConocida

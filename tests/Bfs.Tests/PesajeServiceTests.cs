@@ -217,6 +217,42 @@ public class PesajeServiceTests : IAsyncLifetime
         Assert.False(await _db.Taras.AnyAsync(t => t.Identificador == "ACO001"));
     }
 
+    [Fact]
+    public async Task Campana_suma_camion_y_acoplado_guarda_la_finca_y_no_pide_los_demas_campos()
+    {
+        await Configurar(ConfigKeys.Campana, "true");
+        // Producto obligatorio para las pesadas normales: en campaña no se pide.
+        var campos = FieldCatalog.Parse(null).Select(f => f.Key == "producto" ? f with { Required = true } : f).ToList();
+        await Configurar(ConfigKeys.FieldsJson, System.Text.Json.JsonSerializer.Serialize(campos));
+        // Con la campaña sola (sin tara conocida) también se toman taras.
+        await Tomar("CAM001", 9800);
+        await Tomar("ACO001", 17020, restar: "CAM001");
+
+        _balanza.Marcar(41000, estable: true);
+        var datos = ConAcoplado("CAM001", "ACO001").Datos with { Finca = "  La Esperanza ", Procedencia = "Lote 4" };
+        var r = await _pesaje.RegistrarConTaraConocidaAsync(new TaraConocidaRequest(datos, Campana: true), Op);
+        Assert.Null(r.Error);
+        Assert.Equal(ModosPesaje.Campana, r.Pesada!.Modo);
+        Assert.Equal("La Esperanza", r.Pesada.Finca);
+        Assert.Equal(17020, r.Pesada.Tara);
+        Assert.Equal(23980, r.Pesada.Neto);
+        Assert.Equal(ModosCaptura.Taras, PartesPesada.Leer(r.Pesada.PartesJson).Salida!.Modo);
+        Assert.Equal(["La Esperanza"], await _pesaje.FincasAsync());
+
+        // La tara conocida común (apagada) sigue sin poder usarse.
+        Assert.Equal("La tara conocida no está habilitada", (await _pesaje.RegistrarConTaraConocidaAsync(ConAcoplado("CAM001", null), Op)).Error);
+    }
+
+    [Fact]
+    public async Task Sin_la_opcion_no_hay_pesada_de_campana()
+    {
+        await Configurar(ConfigKeys.TaraConocida, "true");
+        await Tomar("CAM001", 9800);
+        _balanza.Marcar(41000, estable: true);
+        var r = await _pesaje.RegistrarConTaraConocidaAsync(ConAcoplado("CAM001", null) with { Campana = true }, Op);
+        Assert.Equal("La pesada de campaña no está habilitada", r.Error);
+    }
+
     private sealed class BalanzaFija : IBalanzas
     {
         private LecturaBalanza _lectura = LecturaBalanza.Ninguna;

@@ -65,7 +65,8 @@ public class ReportesService
                 p.TicketNumero.ToLower().Contains(texto)
                 || (patente.Length > 0 && (p.PatenteChasis.Contains(patente) || (p.PatenteAcoplado != null && p.PatenteAcoplado.Contains(patente))))
                 || (p.Conductor != null && p.Conductor.ToLower().Contains(texto))
-                || (p.Comprobante != null && p.Comprobante.ToLower().Contains(texto)));
+                || (p.Comprobante != null && p.Comprobante.ToLower().Contains(texto))
+                || (p.Finca != null && p.Finca.ToLower().Contains(texto)));
         }
         return q;
     }

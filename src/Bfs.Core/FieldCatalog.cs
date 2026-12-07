@@ -19,6 +19,7 @@ public static class FieldCatalog
         new("cliente", "Cliente", true, false),
         new("transporte", "Transporte", true, false),
         new("producto", "Producto", true, false),
+        new("finca", "Finca", false, false),
         new("procedencia", "Procedencia", true, false),
         new("destino", "Destino", true, false),
         new("comprobante", "Remito", true, false),

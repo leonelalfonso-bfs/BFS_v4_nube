@@ -148,6 +148,26 @@ public class DocumentosTests
     }
 
     [Fact]
+    public void Ticket_de_campana_con_finca()
+    {
+        var p = ConTaraDeAcoplado();
+        p.Modo = ModosPesaje.Campana;
+        p.Finca = "La Esperanza";
+        AssertPdf(TicketPdf.Generar(Datos(p)));
+
+        var texto = Encoding.ASCII.GetString(TicketTermico.Generar(Datos(p), "80"));
+        Assert.Contains("CAMPANA", texto);
+        Assert.Contains("La Esperanza", texto);
+        Assert.Contains("Acoplado QWE123", texto);
+
+        using var wb = new XLWorkbook(new MemoryStream(PesadasExcel.Generar([new(p, "Kraft", Entrada, Entrada)], "Pesadas")));
+        var hoja = wb.Worksheets.First();
+        var col = hoja.CellsUsed().First(c => c.GetString() == "Finca").Address.ColumnNumber;
+        Assert.Contains(hoja.Column(col).CellsUsed(), c => c.GetString() == "La Esperanza");
+        Assert.Contains(hoja.CellsUsed(), c => c.GetString() == "Campaña");
+    }
+
+    [Fact]
     public void Ascii_saca_acentos_y_enies() => Assert.Equal("Perez Nandu Lujan", TicketTermico.Ascii("Pérez Ñandú Luján"));
 
     [Fact]

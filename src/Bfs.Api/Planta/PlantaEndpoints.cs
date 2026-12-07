@@ -55,6 +55,7 @@ public static class PlantaEndpoints
                 contenedores = Si(ConfigKeys.Contenedores),
                 taraConocida = Si(ConfigKeys.TaraConocida),
                 taraAcoplado = Si(ConfigKeys.TaraConocida) && Si(ConfigKeys.TaraAcoplado),
+                campana = Si(ConfigKeys.Campana),
                 taraPallets = Si(ConfigKeys.TaraPallets, "true"),
                 termica = Si(ConfigKeys.Termica),
                 termicaImpresora = c.GetValueOrDefault(ConfigKeys.TermicaImpresora, ""),

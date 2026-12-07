@@ -36,7 +36,7 @@ public static class TicketTermico
         Linea(o, p.TicketNumero, ancho / 2);
         o.Write([Gs, (byte)'!', 0x00]);
         Negrita(o, false);
-        Linea(o, t.EsTaraConocida ? "TARA CONOCIDA" : t.EsControlEjes ? "CONTROL POR EJES" : t.EsAduana ? "ADUANA" : "PESAJE NORMAL", ancho);
+        Linea(o, t.EsCampana ? "CAMPANA" : t.EsTaraConocida ? "TARA CONOCIDA" : t.EsControlEjes ? "CONTROL POR EJES" : t.EsAduana ? "ADUANA" : "PESAJE NORMAL", ancho);
         if (t.EsAnulada) Linea(o, "*** ANULADA ***", ancho);
         else if (t.EsPendiente) Linea(o, "PENDIENTE DE SALIDA", ancho);
 
@@ -46,9 +46,12 @@ public static class TicketTermico
         Campo(o, "Salida", Fecha(t.SalidaLocal), ancho);
         Campo(o, "Patente", p.PatenteChasis + (p.PatenteAcoplado != null ? " / " + p.PatenteAcoplado : ""), ancho);
         if (p.Conductor != null) Campo(o, "Chofer", p.Conductor, ancho);
+        if (p.Finca != null) Campo(o, "Finca", p.Finca, ancho);
         if (p.Cliente != null) Campo(o, "Cliente", p.Cliente, ancho);
         if (p.Transporte != null) Campo(o, "Transp.", p.Transporte, ancho);
         if (p.Producto != null) Campo(o, "Producto", p.Producto, ancho);
+        if (t.EsCampana && p.Procedencia != null) Campo(o, "Proced.", p.Procedencia, ancho);
+        if (t.EsCampana && p.Destino != null) Campo(o, "Destino", p.Destino, ancho);
         if (p.Comprobante != null) Campo(o, "Remito", p.Comprobante, ancho);
         if (p.Aduana is { } ad)
         {

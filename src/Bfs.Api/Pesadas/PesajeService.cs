@@ -62,6 +62,13 @@ public class PesajeService
         return q.OrderByDescending(p => p.EntradaEn).Take(200).ToListAsync();
     }
 
+    /// <summary>Fincas ya cargadas, las más usadas últimamente primero: para autocompletar en campaña.</summary>
+    public async Task<List<string>> FincasAsync()
+    {
+        var recientes = await _db.Pesadas.Where(p => p.Finca != null).OrderByDescending(p => p.EntradaEn).Select(p => p.Finca!).Take(2000).ToListAsync();
+        return recientes.Distinct(StringComparer.OrdinalIgnoreCase).Take(300).ToList();
+    }
+
     /// <summary>Todas las que esperan salida, sin límite: son las que hay que poder retomar.</summary>
     public Task<List<Pesada>> PendientesAsync() =>
         _db.Pesadas.Where(p => p.Estado == EstadosPesada.Entrada).OrderBy(p => p.EntradaEn).ToListAsync();
@@ -208,14 +215,15 @@ public class PesajeService
         if (!licencia.PuedePesar) return ResultadoPesaje.Prohibida(licencia.Mensaje);
 
         var configs = await _config.GlobalAsync();
-        if (!Si(configs, ConfigKeys.TaraConocida)) return ResultadoPesaje.Prohibida("La tara conocida no está habilitada");
+        if (req.Campana ? !Si(configs, ConfigKeys.Campana) : !Si(configs, ConfigKeys.TaraConocida))
+            return ResultadoPesaje.Prohibida(req.Campana ? "La pesada de campaña no está habilitada" : "La tara conocida no está habilitada");
 
-        var (pesada, error) = await NuevaPesada(req.Datos, op, configs);
+        var (pesada, error) = await NuevaPesada(req.Datos, op, configs, req.Campana);
         if (error != null) return error;
 
         var guardada = await _db.Taras.AsNoTracking().FirstOrDefaultAsync(t => t.Identificador == pesada!.PatenteChasis);
         // Cosecha: cualquier camión con cualquier acoplado; la tara es la suma de las dos guardadas.
-        var acoplado = Si(configs, ConfigKeys.TaraAcoplado) ? pesada!.PatenteAcoplado : null;
+        var acoplado = req.Campana || Si(configs, ConfigKeys.TaraAcoplado) ? pesada!.PatenteAcoplado : null;
         var delAcoplado = acoplado == null ? null : await _db.Taras.AsNoTracking().FirstOrDefaultAsync(t => t.Identificador == acoplado);
         int? calculada = guardada == null || (acoplado != null && delAcoplado == null) ? null : guardada.Kilogramos + (delAcoplado?.Kilogramos ?? 0);
         int tara;
@@ -247,7 +255,7 @@ public class PesajeService
         var bruto = TomarPeso(req.Datos.PesoEntrada, req.ClaveManual, req.Datos.BalanzaId, op, configs, req.Datos.CapturaId);
         if (bruto.Error != null) return bruto.Error;
 
-        pesada!.Modo = ModosPesaje.TaraConocida;
+        pesada!.Modo = req.Campana ? ModosPesaje.Campana : ModosPesaje.TaraConocida;
         pesada.PesoEntrada = bruto.Kg;
         pesada.Balanza = bruto.Balanza;
         pesada.EntradaManualPor = bruto.Manual ? op.Email : null;
@@ -278,7 +286,7 @@ public class PesajeService
     public async Task<(TaraConocida? Tara, ResultadoPesaje? Error)> TomarTaraAsync(TomarTaraRequest req, Operador op)
     {
         var configs = await _config.GlobalAsync();
-        if (!Si(configs, ConfigKeys.TaraConocida)) return (null, ResultadoPesaje.Prohibida("La tara conocida no está habilitada"));
+        if (!Si(configs, ConfigKeys.TaraConocida) && !Si(configs, ConfigKeys.Campana)) return (null, ResultadoPesaje.Prohibida("La tara conocida no está habilitada"));
         var id = Patente.Normalizar(req.Identificador);
         if (id.Length == 0) return (null, ResultadoPesaje.Invalida("Falta la patente o el número de carro"));
 
@@ -345,6 +353,7 @@ public class PesajeService
         ("cliente", "Cliente", p => p.Cliente, (p, v) => p.Cliente = v),
         ("transporte", "Transporte", p => p.Transporte, (p, v) => p.Transporte = v),
         ("producto", "Producto", p => p.Producto, (p, v) => p.Producto = v),
+        ("finca", "Finca", p => p.Finca, (p, v) => p.Finca = v),
         ("procedencia", "Procedencia", p => p.Procedencia, (p, v) => p.Procedencia = v),
         ("destino", "Destino", p => p.Destino, (p, v) => p.Destino = v),
         ("comprobante", "Remito", p => p.Comprobante, (p, v) => p.Comprobante = v),
@@ -445,7 +454,7 @@ public class PesajeService
     }
 
     /// <summary>Arma la pesada con los datos del camión y le asigna número de ticket. Todavía sin pesos.</summary>
-    private async Task<(Pesada? Pesada, ResultadoPesaje? Error)> NuevaPesada(EntradaRequest req, Operador op, Dictionary<string, string> configs)
+    private async Task<(Pesada? Pesada, ResultadoPesaje? Error)> NuevaPesada(EntradaRequest req, Operador op, Dictionary<string, string> configs, bool campana = false)
     {
         var empresa = await _db.Empresas.FirstOrDefaultAsync(e => e.Id == req.EmpresaId);
         if (empresa == null) return (null, ResultadoPesaje.Invalida("Empresa inexistente"));
@@ -453,7 +462,7 @@ public class PesajeService
         if (patente.Length == 0) return (null, ResultadoPesaje.Invalida("Falta la patente"));
 
         var faltan = FieldCatalog.Parse(configs.GetValueOrDefault(ConfigKeys.FieldsJson))
-            .Where(f => f.Visible && f.Required && CampoEntrada(req, f.Key) is { } v && string.IsNullOrWhiteSpace(v))
+            .Where(f => (campana ? ModosPesaje.CamposCampana.Contains(f.Key) : f.Visible) && f.Required && CampoEntrada(req, f.Key) is { } v && string.IsNullOrWhiteSpace(v))
             .Select(f => f.Label)
             .ToList();
         if (faltan.Count > 0) return (null, ResultadoPesaje.Invalida("Completá: " + string.Join(", ", faltan)));
@@ -500,6 +509,7 @@ public class PesajeService
             Transporte = Vacio(req.Transporte),
             Producto = Vacio(req.Producto),
             Procedencia = Vacio(req.Procedencia),
+            Finca = Vacio(req.Finca),
             Destino = Vacio(req.Destino),
             Comprobante = Vacio(req.Comprobante),
             Observaciones = Vacio(req.Observaciones),
@@ -522,6 +532,7 @@ public class PesajeService
         "transporte" => r.Transporte ?? "",
         "producto" => r.Producto ?? "",
         "procedencia" => r.Procedencia ?? "",
+        "finca" => r.Finca ?? "",
         "destino" => r.Destino ?? "",
         "comprobante" => r.Comprobante ?? "",
         "observaciones" => r.Observaciones ?? "",
