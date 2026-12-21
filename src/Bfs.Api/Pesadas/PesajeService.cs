@@ -6,6 +6,7 @@ using Bfs.Core;
 using Bfs.Core.Entities;
 using Bfs.Infrastructure.Data;
 using Bfs.Integrations.Centum;
+using Bfs.Integrations.ApiCliente;
 using Bfs.Integrations.Worms;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -114,6 +115,7 @@ public class PesajeService
         await RecordarVehiculo(pesada);
         if (unaPasada) await EncolarWorms(configs, pesada, WormsEventos.Entrada, WormsEventos.Salida);
         else await EncolarWorms(configs, pesada, WormsEventos.Entrada);
+        await EncolarApi(configs, pesada, unaPasada ? EventosApi.Cerrada : EventosApi.Entrada);
         await _db.SaveChangesAsync();
         UsarCapturas(req.Partes, req.CapturaId, req.PesoEntrada);
         await Aceptada(req.BalanzaId);
@@ -225,6 +227,7 @@ public class PesajeService
         await AgregarFotos(pesada, LadosBalanza.Salida, capturaFotos, manualFotos);
         await EncolarWorms(configs, pesada, WormsEventos.Salida);
         await EncolarCentum(configs, pesada);
+        await EncolarApi(configs, pesada, EventosApi.Cerrada);
         await _db.SaveChangesAsync();
         UsarCapturas(req.Partes, req.CapturaId, req.PesoSalida);
         await Aceptada(req.BalanzaId);
@@ -298,6 +301,7 @@ public class PesajeService
         await RecordarVehiculo(pesada);
         await EncolarWorms(configs, pesada, WormsEventos.Entrada, WormsEventos.Salida);
         await EncolarCentum(configs, pesada);
+        await EncolarApi(configs, pesada, EventosApi.Cerrada);
         await _db.SaveChangesAsync();
         UsarCaptura(req.Datos.CapturaId, req.Datos.PesoEntrada);
         await Aceptada(req.Datos.BalanzaId);
@@ -364,6 +368,7 @@ public class PesajeService
         pesada.AnuladaEn = DateTimeOffset.UtcNow;
         pesada.AnuladaPor = op.Email;
         pesada.MotivoAnulacion = motivo.Trim();
+        await EncolarApi(await _config.GlobalAsync(), pesada, EventosApi.Anulada);
         await _db.SaveChangesAsync();
         return ResultadoPesaje.Ok(pesada);
     }
@@ -501,6 +506,7 @@ public class PesajeService
                 ? [WormsEventos.Entrada, WormsEventos.Salida]
                 : [WormsEventos.Entrada]);
         }
+        await EncolarApi(configs, pesada, EventosApi.Corregida);
         await _db.SaveChangesAsync();
         return ResultadoPesaje.Ok(pesada);
     }
@@ -1109,6 +1115,19 @@ public class PesajeService
             await _despachador.ProcesarAsync(_db);
         }
         return ResultadoPesaje.Ok(pesada);
+    }
+
+    /// <summary>
+    /// API de BFS: siempre las pesadas cerradas y lo que les pase después (corrección, anulación);
+    /// lo que todavía no tiene salida, solo si se pidió recibir las entradas.
+    /// </summary>
+    private async Task EncolarApi(Dictionary<string, string> configs, Pesada pesada, string evento)
+    {
+        if (_edicion == Edicion.Estandar || !ApiClienteOutbox.Activo(configs)) return;
+        var cerrada = pesada.SalidaEn != null;
+        if (!cerrada && !ApiClienteOutbox.MandaEntradas(configs)) return;
+        var empresa = await _db.Empresas.AsNoTracking().Where(e => e.Id == pesada.EmpresaId).Select(e => new { e.Nombre, e.Cuit }).FirstOrDefaultAsync();
+        ApiClienteOutbox.Encolar(_db, pesada, evento, empresa?.Nombre ?? "", empresa?.Cuit);
     }
 
     private static bool Si(Dictionary<string, string> c, string clave, string porDefecto = "false") =>

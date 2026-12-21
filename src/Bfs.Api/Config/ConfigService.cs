@@ -29,7 +29,9 @@ public class ConfigService
         foreach (var (clave, valor) in valores)
         {
             // Los secretos se muestran enmascarados: si vuelven así, no se tocan.
-            if (clave == ConfigKeys.WormsApiKey && valor is "********" or "") continue;
+            if (clave is ConfigKeys.WormsApiKey or ConfigKeys.ApiEnvioClave && valor is "********" or "") continue;
+            // El hash de la clave de consulta solo lo pone "Generar clave".
+            if (clave == ConfigKeys.ApiConsultaClaveHash) continue;
             if (clave is ConfigKeys.ClaveManualHash or ConfigKeys.ClaveCorreccionHash or ConfigKeys.ClaveBorradoHash && valor == "********") continue;
 
             var row = await _db.Configuraciones.FirstOrDefaultAsync(c => c.Clave == clave && c.EmpresaId == null);

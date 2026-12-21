@@ -1,0 +1,281 @@
+{
+  "info": {
+    "name": "BFS 4.0 - API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "API de BFS 4.0 (v1). Variables: base_url (ej. https://pruebas-pesaje.fullservicebalanzas.com.ar), api_key (la genera BFS en Configuración → API) y receptor_url (la URL de su sistema que recibe el envío automático). Documentación: docs/API_BFS.md."
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://pruebas-pesaje.fullservicebalanzas.com.ar"
+    },
+    {
+      "key": "api_key",
+      "value": "bfs_..."
+    },
+    {
+      "key": "pesada_id",
+      "value": "00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "key": "receptor_url",
+      "value": "https://su-sistema/pesajes"
+    },
+    {
+      "key": "receptor_clave",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Consulta",
+      "item": [
+        {
+          "name": "Ping (probar la clave)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/ping",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "ping"
+              ],
+              "query": []
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Pesadas cerradas de hoy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/pesadas?desde=2026-12-21&limite=100",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pesadas"
+              ],
+              "query": [
+                {
+                  "key": "desde",
+                  "value": "2026-12-21",
+                  "disabled": false
+                },
+                {
+                  "key": "limite",
+                  "value": "100",
+                  "disabled": false
+                },
+                {
+                  "key": "pagina",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cambios desde un momento (sincronizar)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/pesadas?estado=todas&modificadas_desde=2026-12-21T00:00:00-03:00",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pesadas"
+              ],
+              "query": [
+                {
+                  "key": "estado",
+                  "value": "todas",
+                  "disabled": false
+                },
+                {
+                  "key": "modificadas_desde",
+                  "value": "2026-12-21T00:00:00-03:00",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Trae cierres, correcciones y anulaciones posteriores a modificadas_desde, ordenados por modificada_en."
+          }
+        },
+        {
+          "name": "Buscar por patente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/pesadas?estado=todas&patente=AB123CD",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pesadas"
+              ],
+              "query": [
+                {
+                  "key": "estado",
+                  "value": "todas",
+                  "disabled": false
+                },
+                {
+                  "key": "patente",
+                  "value": "AB123CD",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Buscar por remito",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/pesadas?estado=todas&remito=0001-00012345",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pesadas"
+              ],
+              "query": [
+                {
+                  "key": "estado",
+                  "value": "todas",
+                  "disabled": false
+                },
+                {
+                  "key": "remito",
+                  "value": "0001-00012345",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Una pesada por id",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Api-Key",
+                "value": "{{api_key}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/pesadas/{{pesada_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pesadas",
+                "{{pesada_id}}"
+              ],
+              "query": []
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "Envío automático (ejemplo de lo que BFS manda)",
+      "item": [
+        {
+          "name": "POST que recibe su sistema (pesada.cerrada)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Api-Key",
+                "value": "{{receptor_clave}}"
+              },
+              {
+                "key": "X-Bfs-Evento",
+                "value": "pesada.cerrada"
+              },
+              {
+                "key": "X-Bfs-Envio-Id",
+                "value": "00000000-0000-0000-0000-0000000000aa"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"evento\": \"pesada.cerrada\",\n  \"id_envio\": \"00000000-0000-0000-0000-0000000000aa\",\n  \"fecha_evento\": \"2026-12-21T10:54:24-03:00\",\n  \"pesada\": {\n    \"id\": \"00000000-0000-0000-0000-000000000001\",\n    \"ticket\": \"PRUEBA\",\n    \"estado\": \"cerrada\",\n    \"modo\": \"normal\",\n    \"tipo\": \"INGRESO\",\n    \"empresa\": {\n      \"nombre\": \"Acopio Ejemplo S.A.\",\n      \"cuit\": \"30-12345678-9\"\n    },\n    \"unidad\": \"kg\",\n    \"entrada\": {\n      \"fecha\": \"2026-12-21T10:12:05-03:00\",\n      \"peso\": 45320,\n      \"balanza\": \"Balanza 1\",\n      \"manual\": false,\n      \"operador\": \"operador1\"\n    },\n    \"salida\": {\n      \"fecha\": \"2026-12-21T10:54:24-03:00\",\n      \"peso\": 15180,\n      \"balanza\": \"Balanza 1\",\n      \"manual\": false,\n      \"operador\": \"operador1\"\n    },\n    \"bruto\": 45320,\n    \"tara\": 15180,\n    \"tara_pallets\": 0,\n    \"neto\": 30140,\n    \"patente_chasis\": \"AB123CD\",\n    \"patente_acoplado\": \"AC456EF\",\n    \"remito\": \"0001-00012345\",\n    \"conductor\": \"Juan Pérez\",\n    \"tipo_documento\": \"DNI\",\n    \"documento\": \"20123456\",\n    \"nacionalidad\": \"Argentina\",\n    \"cliente\": \"Productor Ejemplo\",\n    \"transporte\": \"Transportes del Sur\",\n    \"producto\": \"Maíz\",\n    \"procedencia\": \"Campo La Esperanza\",\n    \"destino\": null,\n    \"finca\": null,\n    \"observaciones\": null,\n    \"anulacion\": null,\n    \"modificada_en\": \"2026-12-21T10:54:24-03:00\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{receptor_url}}",
+              "host": [
+                "{{receptor_url}}"
+              ]
+            },
+            "description": "Es lo que BFS le manda a su sistema al cerrar cada pesada. Sirve para probar su receptor sin esperar una pesada real. Respuesta esperada: 2xx (o 409 si ya la tenían)."
+          }
+        }
+      ]
+    }
+  ]
+}

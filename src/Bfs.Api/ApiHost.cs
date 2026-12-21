@@ -22,6 +22,7 @@ using Bfs.Documents;
 using Bfs.Infrastructure.Data;
 using Bfs.Integrations;
 using Bfs.Integrations.Centum;
+using Bfs.Integrations.ApiCliente;
 using Bfs.Integrations.Worms;
 using Bfs.Scale;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -69,6 +70,8 @@ public static class ApiHost
             builder.Services.AddHttpClient(CentumDestino.Destino);
             builder.Services.AddSingleton<IDestinoIntegracion, CentumDestino>();
         }
+        builder.Services.AddHttpClient(ApiClienteDestino.Destino);
+        builder.Services.AddSingleton<IDestinoIntegracion, ApiClienteDestino>();
         builder.Services.AddSingleton<DespachadorOutbox>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<TenantActual>();
@@ -160,6 +163,8 @@ public static class ApiHost
         // La Estándar no tiene API para conectar con otros sistemas ni nube.
         if (Ediciones.TieneIntegraciones(options.Edicion)) api.MapIntegracionEndpoints();
         if (options.Edicion == Edicion.Inagro) api.MapCentumPruebaEndpoints();
+        // API pública de consulta (con API key): en la balanza, que es donde están las pesadas de esa planta.
+        if (Ediciones.TieneIntegraciones(options.Edicion) && options.Modo == ModoDespliegue.Nodo) app.MapApiV1Endpoints(version);
         if (options.Modo == ModoDespliegue.Nube)
         {
             api.MapSuperadminEndpoints();

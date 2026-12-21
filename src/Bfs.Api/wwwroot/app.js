@@ -2572,9 +2572,36 @@ function renderConfigApi() {
   const c = state.config;
   document.getElementById("configBody").innerHTML = `
     <div class="card">
-      <p>Envío de pesadas al sistema del cliente. El formato se adapta en cada instalación.</p>
+      <h3 style="margin-top:0">API de BFS</h3>
+      <p>Para conectar el sistema del cliente con el formato estándar de BFS. Al cerrar cada pesada se le manda por POST (JSON);
+        si no responde, se reintenta solo. También puede consultar las pesadas con su clave.</p>
       <div class="grid2">
-        <div><label>API habilitada</label>${yesNo("c_api", c.worms_enabled)}</div>
+        <div><label>Envío automático al cerrar la pesada</label>${yesNo("c_aenv", c.api_envio_habilitado || "false")}</div>
+        <div><label>Mandar también las entradas (sin salida)</label>${yesNo("c_aent", c.api_envio_entradas || "false")}</div>
+        <div style="grid-column:1/-1"><label>URL del sistema del cliente</label><input id="c_aurl" value="${esc(c.api_envio_url || "")}" placeholder="https://..." /></div>
+        <div><label>Header de la clave</label><input id="c_ahdr" value="${esc(c.api_envio_header || "")}" placeholder="X-Api-Key" /></div>
+        <div><label>Clave que pide el sistema del cliente</label><input id="c_aclave" value="${esc(c.api_envio_clave || "")}" placeholder="(opcional)" /></div>
+      </div>
+      ${state.modo === "Nodo" ? `<div class="grid2" style="margin-top:10px">
+        <div><label>Consulta de pesadas con API key</label>${yesNo("c_acons", c.api_consulta_habilitada || "false")}</div>
+        <div><label>Clave de consulta</label>
+          <div class="btn-row" style="margin:0"><span id="claveApiEstado">${c.api_consulta_clave_hash ? "generada" : "sin generar"}</span>
+          <button class="btn" onclick="generarClaveApi()">Generar clave nueva</button></div>
+        </div>
+        <div style="grid-column:1/-1" id="claveApiNueva"></div>
+        <div style="grid-column:1/-1"><label>Dirección para consultar</label><code>${esc(location.origin)}/api/v1/pesadas</code> · header <code>X-Api-Key</code></div>
+      </div>` : ""}
+      <div class="btn-row">
+        <button class="btn-primary" onclick="saveApiBfs()">Guardar</button>
+        <button class="btn" onclick="probarApiBfs()">Probar envío</button>
+      </div>
+      <p id="probarApiRes"></p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">WORMS</h3>
+      <p>Envío de pesadas a WORMS, con su formato.</p>
+      <div class="grid2">
+        <div><label>WORMS habilitado</label>${yesNo("c_api", c.worms_enabled)}</div>
         <div><label>Identificador de balanza</label><input id="c_bal" value="${esc(c.worms_balanza || "1")}" /></div>
         <div style="grid-column:1/-1"><label>Endpoint</label><input id="c_ep" value="${esc(c.worms_endpoint || "")}" placeholder="https://..." /></div>
         <div style="grid-column:1/-1"><label>API key</label><input id="c_key" value="${esc(c.worms_api_key || "")}" /></div>
@@ -2590,7 +2617,7 @@ function renderConfigApi() {
             <input type="checkbox" class="c_wemp" value="${e.id}" style="width:auto" ${empresasWorms(c).includes(e.id) ? "checked" : ""} /> ${esc(e.nombre)}</label>`).join("")}</div>
         </div>
       </div>
-      <div class="btn-row"><button class="btn-primary" onclick="saveApi()">Guardar API</button></div>
+      <div class="btn-row"><button class="btn-primary" onclick="saveApi()">Guardar WORMS</button></div>
     </div>
     ${esInagro() ? `
     <div class="card">
@@ -2730,7 +2757,7 @@ async function cargarEnvios(filtro = state.enviosFiltro || "") {
     return;
   }
   const fecha = d => new Date(d).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
-  const nombre = d => d.toUpperCase();
+  const nombre = d => ({ api: "API de BFS", worms: "WORMS" })[d] || d.toUpperCase();
   el.innerHTML = `
     <h3 style="margin-top:0">Envíos</h3>
     <div class="grid2">
@@ -2935,6 +2962,42 @@ async function saveApi() {
     worms_empresas: listaEmpresasWorms()
   });
   renderConfig();
+}
+
+async function saveApiBfs() {
+  const datos = {
+    api_envio_habilitado: val("c_aenv"),
+    api_envio_entradas: val("c_aent"),
+    api_envio_url: val("c_aurl").trim(),
+    api_envio_header: val("c_ahdr").trim(),
+    api_envio_clave: val("c_aclave")
+  };
+  if (document.getElementById("c_acons")) datos.api_consulta_habilitada = val("c_acons");
+  if (datos.api_envio_habilitado === "true" && !/^https?:\/\//i.test(datos.api_envio_url)) return alert("Poné la URL del sistema del cliente (https://...)");
+  await saveConfig(datos);
+  renderConfig();
+}
+
+async function probarApiBfs() {
+  const el = document.getElementById("probarApiRes");
+  el.textContent = "Enviando...";
+  try {
+    const r = await api("/api/integraciones/api/probar", { method: "POST" });
+    el.innerHTML = r.ok
+      ? `<span class="pill pill-ok">Recibido</span> El sistema del cliente respondió ${esc(r.detalle || "")}`
+      : `<span class="pill pill-err">No llegó</span> ${esc(r.detalle || "")}`;
+  } catch (e) {
+    el.innerHTML = `<span class="error">${esc(limpiarError(e))}</span>`;
+  }
+}
+
+async function generarClaveApi() {
+  if (state.config.api_consulta_clave_hash && !confirm("La clave anterior deja de funcionar. ¿Generar una nueva?")) return;
+  const r = await api("/api/integraciones/api/clave", { method: "POST" });
+  state.config.api_consulta_clave_hash = "********";
+  document.getElementById("claveApiEstado").textContent = "generada";
+  document.getElementById("claveApiNueva").innerHTML = `<div class="status-box"><span>Copiala ahora: no se vuelve a mostrar</span>
+    <strong style="user-select:all;word-break:break-all">${esc(r.clave)}</strong></div>`;
 }
 
 async function start() {
