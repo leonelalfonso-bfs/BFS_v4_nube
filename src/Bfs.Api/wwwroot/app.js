@@ -3333,7 +3333,7 @@ async function renderSistema() {
     }
   }
   document.getElementById("main").innerHTML = `
-    <div class="page-head"><div><h2>Sistema</h2><p>Copias de seguridad, espejo y numeración. Todos los días se hace un backup automático (se guardan los últimos 30).</p></div></div>
+    <div class="page-head"><div><h2>Sistema</h2><p>Copias de seguridad, espejo, Excel automático y numeración. Todos los días se hace un backup automático (se guardan los últimos 30).</p></div></div>
     ${s.restauracionPendiente ? `
     <div class="card" style="border-left:4px solid #d97706">
       <strong>Hay una restauración pendiente.</strong> Cerrá y volvé a abrir el sistema para aplicarla.
@@ -3365,6 +3365,18 @@ async function renderSistema() {
       <div class="btn-row">
         <button class="btn-primary" onclick="guardarEspejo()">Guardar</button>
         <button class="btn" onclick="probarEspejo()">Copiar ahora</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Excel automático</h3>
+      <p>Guarda en una carpeta un Excel por mes (<em>Pesadas 2026-12.xlsx</em>), igual al de Pesadas, y lo actualiza con cada pesada.
+        Con Google Drive para escritorio, usando una carpeta de Drive, el Excel queda en el Drive del cliente.
+        ${s.excelUltimo ? `Última actualización: ${esc(new Date(s.excelUltimo).toLocaleString())}.` : ""}
+        ${s.excelError ? `<br><span class="error">${esc(s.excelError)}</span>` : ""}</p>
+      <div class="grid2"><div><label>Carpeta (vacío = desactivado)</label><input id="xls_carpeta" value="${esc(s.excelCarpeta || "")}" placeholder="G:\\Mi unidad\\Pesadas" /></div></div>
+      <div class="btn-row">
+        <button class="btn-primary" onclick="guardarExcelAuto()">Guardar</button>
+        <button class="btn" onclick="excelAutoAhora()">Guardar ahora</button>
       </div>
     </div>
     <div class="card">
@@ -3423,6 +3435,15 @@ function guardarEspejo() {
 
 function probarEspejo() {
   sistemaAccion(() => api("/api/sistema/espejo", { method: "POST" }), "Espejo actualizado");
+}
+
+function guardarExcelAuto() {
+  sistemaAccion(() => api("/api/sistema/excel", { method: "PUT", body: JSON.stringify({ carpeta: val("xls_carpeta") }) }),
+    val("xls_carpeta").trim() ? "Carpeta guardada: en unos segundos aparecen los Excel" : "Excel automático desactivado");
+}
+
+function excelAutoAhora() {
+  sistemaAccion(() => api("/api/sistema/excel", { method: "POST" }), "Excel del mes guardado");
 }
 
 function fijarTicket(empresaId) {
@@ -3680,7 +3701,9 @@ const NOMBRES_CONFIG = {
   worms_enabled: "API habilitada", worms_endpoint: "API: endpoint", worms_balanza: "API: identificador de balanza",
   worms_tipo_default: "API: tipo por defecto", worms_empresas: "API: empresas", worms_reenviar_correcciones: "API: reenviar correcciones",
   ticket_titulo: "Título del ticket", ticket_pie: "Pie del ticket", logo_file: "Logo",
-  espejo_carpeta: "Carpeta espejo", espejo_ultimo: "Espejo: última copia", espejo_error: "Espejo: último error"
+  espejo_carpeta: "Carpeta espejo", espejo_ultimo: "Espejo: última copia", espejo_error: "Espejo: último error",
+  excel_carpeta: "Excel automático: carpeta", excel_ultimo: "Excel automático: última actualización", excel_error: "Excel automático: último error",
+  excel_hasta: "Excel automático: hasta"
 };
 
 async function verFicha(tenantId, nombre, nodoId) {

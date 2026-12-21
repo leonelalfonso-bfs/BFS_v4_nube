@@ -31,6 +31,14 @@ public static class ConfigKeys
     public const string EspejoUltimo = "espejo_ultimo";
     public const string EspejoError = "espejo_error";
 
+    /// <summary>Carpeta donde se guarda el Excel de pesadas de cada mes, actualizado con cada cambio (ej. la de Google Drive). Vacío = apagado.</summary>
+    public const string ExcelCarpeta = "excel_carpeta";
+    public const string ExcelUltimo = "excel_ultimo";
+    public const string ExcelError = "excel_error";
+
+    /// <summary>Hasta qué cambio de pesadas (ModificadoEn, ISO) ya está escrito en los Excel de la carpeta.</summary>
+    public const string ExcelHasta = "excel_hasta";
+
     /// <summary>Hash de la clave que pide el ingreso manual de peso (la 3.x la guardaba en texto plano).</summary>
     public const string ClaveManualHash = "clave_manual_hash";
 
