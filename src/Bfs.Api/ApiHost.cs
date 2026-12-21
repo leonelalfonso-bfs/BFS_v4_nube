@@ -224,6 +224,8 @@ public static class ApiHost
             builder.Services.AddHostedService(sp => sp.GetRequiredService<SincronizadorNodo>());
         }
         builder.Services.AddHostedService<RespaldoAutomatico>();
+        builder.Services.AddScoped<ExcelEnCarpeta>();
+        builder.Services.AddHostedService<ExcelAutomatico>();
         // Automatización (placa Modbus y cámaras): solo en la portería. Apagada, el servicio solo mira la configuración cada 5 s.
         builder.Services.AddSingleton<AutomatizacionService>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<AutomatizacionService>());

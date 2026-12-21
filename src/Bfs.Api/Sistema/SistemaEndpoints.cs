@@ -23,6 +23,9 @@ public static class SistemaEndpoints
                 espejoCarpeta = c.GetValueOrDefault(ConfigKeys.EspejoCarpeta, ""),
                 espejoUltimo = c.GetValueOrDefault(ConfigKeys.EspejoUltimo, ""),
                 espejoError = c.GetValueOrDefault(ConfigKeys.EspejoError, ""),
+                excelCarpeta = c.GetValueOrDefault(ConfigKeys.ExcelCarpeta, ""),
+                excelUltimo = c.GetValueOrDefault(ConfigKeys.ExcelUltimo, ""),
+                excelError = c.GetValueOrDefault(ConfigKeys.ExcelError, ""),
                 tickets = await sistema.NumeracionAsync()
             });
         });
@@ -72,6 +75,22 @@ public static class SistemaEndpoints
 
         g.MapPost("/espejo", async (SistemaService sistema) =>
             await sistema.ActualizarEspejoAsync() is { } error ? Results.BadRequest(error) : Results.NoContent());
+
+        // Excel automático: al cambiar la carpeta se vuelve a escribir todo (los meses del último año).
+        g.MapPut("/excel", async (EspejoDto dto, ConfigService config) =>
+        {
+            var carpeta = dto.Carpeta?.Trim() ?? "";
+            if (carpeta.Length > 0 && !Path.IsPathFullyQualified(carpeta)) return Results.BadRequest("Indicá una ruta completa, por ejemplo G:\\Mi unidad\\Stock");
+            if (carpeta.Length > 0 && !Directory.Exists(carpeta)) return Results.BadRequest($"No existe la carpeta {carpeta}");
+            await config.GuardarAsync(new Dictionary<string, string>
+            {
+                [ConfigKeys.ExcelCarpeta] = carpeta, [ConfigKeys.ExcelError] = "", [ConfigKeys.ExcelHasta] = ""
+            });
+            return Results.NoContent();
+        });
+
+        g.MapPost("/excel", async (ExcelEnCarpeta excel) =>
+            await excel.ActualizarAsync(mesActual: true) is { } error ? Results.BadRequest(error) : Results.NoContent());
 
         g.MapPut("/tickets", async (ProximoTicketDto dto, SistemaService sistema) =>
             await sistema.FijarProximoAsync(dto.EmpresaId, dto.Proximo) is { } error ? Results.BadRequest(error) : Results.NoContent());
