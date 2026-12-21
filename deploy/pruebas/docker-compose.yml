@@ -1,0 +1,28 @@
+# Ambiente de prueba de la API de BFS: una "balanza" (BFS 4.0 en modo Nodo, balanza simulada) para que el sistema
+# de un cliente pruebe la integración sin una balanza real. Aparte de la nube y de Leal Control.
+#   cd /opt/bfs-nube/deploy/pruebas && docker compose up -d --build
+# Ver docs/API_BFS.md ("Ambiente de prueba en el VPS").
+name: bfs-pruebas
+
+services:
+  balanza:
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+    image: bfs-pruebas:latest
+    restart: unless-stopped
+    environment:
+      Bfs__Modo: Nodo
+      # Sin licencia: solo se puede apagar en Development. Es un ambiente de prueba con datos ficticios.
+      ASPNETCORE_ENVIRONMENT: Development
+      Bfs__Licencia__Requerida: "false"
+    volumes:
+      - datos:/data
+    # Solo para el Nginx del propio servidor (HTTPS en pruebas-pesaje.<dominio>).
+    ports:
+      - "127.0.0.1:${PUERTO_PRUEBAS:-8090}:8080"
+    mem_limit: 384m
+    cpus: 0.5
+
+volumes:
+  datos:

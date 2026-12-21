@@ -12,6 +12,8 @@ Los comandos son para Ubuntu/Debian.
 
 **Instalación actual (1/12/2026):** `https://pesaje.fullservicebalanzas.com.ar`, en el VPS de Leal Control (Ubuntu 24.04, SSH por el puerto 5280), código en `/opt/bfs-nube`, sitio de Nginx `/etc/nginx/sites-available/pesaje-bfs`, backups diarios a las 3:15 en `/var/backups/bfs`. El DNS del dominio se administra en Donweb.
 
+**Ambiente de prueba de la API** (una balanza de prueba para que el sistema de un cliente pruebe la integración): `deploy/pruebas`, ver [API_BFS.md](API_BFS.md#ambiente-de-prueba-en-el-vps).
+
 ## 1. DNS
 
 En el proveedor del dominio de Balanzas Full Service: registro **A** `pesaje` → IP del VPS. Esperar a que resuelva (`ping pesaje.fullservicebalanzas.com.ar`).

@@ -1,6 +1,8 @@
 using Bfs.Core;
 using Bfs.Infrastructure.Data;
+using Bfs.Core.Entities;
 using Bfs.Integrations;
+using Bfs.Integrations.ApiCliente;
 using Microsoft.EntityFrameworkCore;
 
 namespace Bfs.Api.Integraciones;
@@ -45,6 +47,41 @@ public static class IntegracionEndpoints
             m.Estado = EstadosOutbox.Descartado;
             await db.SaveChangesAsync();
             return Results.NoContent();
+        });
+
+        // API de BFS: genera la clave de consulta. Se muestra esta única vez; se guarda solo el hash.
+        g.MapPost("/api/clave", async (BfsDbContext db) =>
+        {
+            var clave = ApiV1Endpoints.NuevaClave();
+            var row = await db.Configuraciones.FirstOrDefaultAsync(c => c.Clave == ConfigKeys.ApiConsultaClaveHash && c.EmpresaId == null);
+            if (row == null) db.Configuraciones.Add(new Configuracion { Id = Guid.NewGuid(), Clave = ConfigKeys.ApiConsultaClaveHash, Valor = ApiV1Endpoints.Hash(clave) });
+            else row.Valor = ApiV1Endpoints.Hash(clave);
+            await db.SaveChangesAsync();
+            return Results.Ok(new { clave });
+        });
+
+        // API de BFS: manda ya un envío de prueba (evento "prueba", pesada ficticia) a la URL configurada y dice qué respondió.
+        g.MapPost("/api/probar", async (BfsDbContext db, IHttpClientFactory http, CancellationToken ct) =>
+        {
+            var config = await db.Configuraciones.AsNoTracking().Where(c => c.EmpresaId == null).ToDictionaryAsync(c => c.Clave, c => c.Valor, ct);
+            if (!Uri.TryCreate(config.GetValueOrDefault(ConfigKeys.ApiEnvioUrl), UriKind.Absolute, out _))
+                return Results.BadRequest("Falta la URL del sistema del cliente (guardá la configuración primero)");
+            var empresa = await db.Empresas.AsNoTracking().OrderBy(e => e.Nombre).FirstOrDefaultAsync(ct);
+            var id = Guid.NewGuid();
+            var json = System.Text.Json.JsonSerializer.Serialize(
+                new EnvioV1(EventosApi.Prueba, id, PesadaV1.Fecha(DateTimeOffset.UtcNow), PesadaV1.Desde(EjemploApi.Pesada(), empresa?.Nombre ?? "Empresa de prueba", empresa?.Cuit)),
+                JsonApiV1.Opciones);
+            var cliente = http.CreateClient(ApiClienteDestino.Destino);
+            cliente.Timeout = TimeSpan.FromSeconds(15);
+            try
+            {
+                var r = await ApiClienteDestino.PostAsync(json, EventosApi.Prueba, id, config, cliente, ct);
+                return Results.Ok(new { ok = r.Resultado == ResultadoEnvio.Enviado, detalle = r.Detalle });
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return Results.Ok(new { ok = false, detalle = ex is TaskCanceledException ? "No respondió en 15 segundos" : ex.Message });
+            }
         });
 
         g.MapPost("/{destino}/reintentar-errores", async (string destino, BfsDbContext db) =>

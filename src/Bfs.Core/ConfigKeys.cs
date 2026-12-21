@@ -82,6 +82,24 @@ public static class ConfigKeys
 
     /// <summary>"true": al corregir los datos de una pesada se vuelven a mandar sus eventos (WORMS guarda la última versión).</summary>
     public const string WormsReenviarCorrecciones = "worms_reenviar_correcciones";
+
+    // API de BFS (formato propio, v1) para el sistema del cliente: envío automático y consulta.
+    /// <summary>"true": cada pesada cerrada (y sus correcciones y anulación) se manda por POST a <see cref="ApiEnvioUrl"/>.</summary>
+    public const string ApiEnvioHabilitado = "api_envio_habilitado";
+    public const string ApiEnvioUrl = "api_envio_url";
+
+    /// <summary>Nombre del header con la clave del sistema del cliente (por defecto X-Api-Key; "Authorization" para Bearer).</summary>
+    public const string ApiEnvioHeader = "api_envio_header";
+    public const string ApiEnvioClave = "api_envio_clave";
+
+    /// <summary>"true": también se manda cada entrada apenas se registra (por defecto solo al cerrar).</summary>
+    public const string ApiEnvioEntradas = "api_envio_entradas";
+
+    /// <summary>"true": el sistema del cliente puede consultar las pesadas en /api/v1 con su API key.</summary>
+    public const string ApiConsultaHabilitada = "api_consulta_habilitada";
+
+    /// <summary>SHA-256 (hex) de la API key de consulta: la clave se muestra una sola vez al generarla.</summary>
+    public const string ApiConsultaClaveHash = "api_consulta_clave_hash";
     public const string ClienteNombre = "cliente_nombre";
     public const string ScaleMode = "scale_mode";
     public const string ScalePort = "scale_port";

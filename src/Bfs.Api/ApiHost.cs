@@ -21,6 +21,7 @@ using Bfs.Core.Entities;
 using Bfs.Documents;
 using Bfs.Infrastructure.Data;
 using Bfs.Integrations;
+using Bfs.Integrations.ApiCliente;
 using Bfs.Integrations.Worms;
 using Bfs.Scale;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -63,6 +64,8 @@ public static class ApiHost
 
         builder.Services.AddHttpClient(WormsDestino.Destino);
         builder.Services.AddSingleton<IDestinoIntegracion, WormsDestino>();
+        builder.Services.AddHttpClient(ApiClienteDestino.Destino);
+        builder.Services.AddSingleton<IDestinoIntegracion, ApiClienteDestino>();
         builder.Services.AddSingleton<DespachadorOutbox>();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<TenantActual>();
@@ -151,6 +154,8 @@ public static class ApiHost
         if (options.Modo == ModoDespliegue.Nodo) api.MapAutomatizacionEndpoints();
         // La Estándar no tiene API para conectar con otros sistemas ni nube.
         if (options.Edicion == Edicion.Completa) api.MapIntegracionEndpoints();
+        // API pública de consulta (con API key): en la balanza, que es donde están las pesadas de esa planta.
+        if (options.Edicion == Edicion.Completa && options.Modo == ModoDespliegue.Nodo) app.MapApiV1Endpoints(version);
         if (options.Modo == ModoDespliegue.Nube)
         {
             api.MapSuperadminEndpoints();
